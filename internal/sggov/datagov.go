@@ -22,11 +22,15 @@ type Client struct {
 	HTTP    *http.Client
 	Base    string // https://data.gov.sg (datastore API)
 	APIBase string // https://api-production.data.gov.sg (collections metadata)
+	// Anonymous calls are rate-limited: on HTTP 429 wait and retry.
+	Retries int
+	Backoff time.Duration
 }
 
 // New returns a client for the public endpoints.
 func New() *Client {
-	return &Client{HTTP: &http.Client{Timeout: 20 * time.Second}, Base: "https://data.gov.sg", APIBase: "https://api-production.data.gov.sg"}
+	return &Client{HTTP: &http.Client{Timeout: 20 * time.Second}, Base: "https://data.gov.sg", APIBase: "https://api-production.data.gov.sg",
+		Retries: 4, Backoff: 5 * time.Second}
 }
 
 // Dataset and collection IDs on data.gov.sg.
@@ -39,6 +43,22 @@ const (
 var ErrNotFound = errors.New("not found")
 
 func (c *Client) getJSON(ctx context.Context, u string, out any) error {
+	for attempt := 0; ; attempt++ {
+		err := c.getOnce(ctx, u, out)
+		if !errors.Is(err, errRateLimited) || attempt >= c.Retries {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(c.Backoff * time.Duration(attempt+1)):
+		}
+	}
+}
+
+var errRateLimited = errors.New("data.gov.sg is rate-limiting requests — try again in a minute")
+
+func (c *Client) getOnce(ctx context.Context, u string, out any) error {
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.HTTP.Do(req)
@@ -47,7 +67,7 @@ func (c *Client) getJSON(ctx context.Context, u string, out any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests {
-		return errors.New("data.gov.sg is rate-limiting requests — try again in a minute")
+		return errRateLimited
 	}
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("data.gov.sg returned %s", resp.Status)

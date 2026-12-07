@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func fake(t *testing.T) *Client {
@@ -17,7 +18,13 @@ func fake(t *testing.T) *Client {
 	mux.HandleFunc("/v2/public/api/collections/691/metadata", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"code":0,"data":{"collectionMetadata":{"childDatasets":["d_all","d_2025","d_2026"]}}}`))
 	})
+	calls := 0
 	mux.HandleFunc("/api/action/datastore_search", func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 { // first call is rate-limited; the client retries
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
 		q := r.URL.Query()
 		switch q.Get("resource_id") {
 		case "d_a":
@@ -39,7 +46,7 @@ func fake(t *testing.T) *Client {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	c := New()
-	c.Base, c.APIBase = srv.URL, srv.URL
+	c.Base, c.APIBase, c.Backoff = srv.URL, srv.URL, time.Millisecond
 	return c
 }
 
