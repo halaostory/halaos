@@ -1356,6 +1356,18 @@ type GovNotice struct {
 	UpdatedAt           time.Time          `json:"updated_at"`
 }
 
+type GovOauthState struct {
+	StateHash    string             `json:"state_hash"`
+	CompanyID    int64              `json:"company_id"`
+	SubmissionID int64              `json:"submission_id"`
+	UserID       int64              `json:"user_id"`
+	CodeVerifier string             `json:"code_verifier"`
+	Params       json.RawMessage    `json:"params"`
+	ExpiresAt    time.Time          `json:"expires_at"`
+	UsedAt       pgtype.Timestamptz `json:"used_at"`
+	CreatedAt    time.Time          `json:"created_at"`
+}
+
 type GovPlaybook struct {
 	ID          int64              `json:"id"`
 	CompanyID   *int64             `json:"company_id"`

@@ -149,6 +149,7 @@ export default {
       medicare_ee: 'Medicare',
       epf_ee: 'EPF',
       cpf_ee: 'CPF',
+      shg: 'Self-help group fund',
       loan_deduction: 'Loans',
       other_deductions: 'Other deductions',
     },

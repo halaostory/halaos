@@ -13,6 +13,7 @@ const message = useMessage()
 const authStore = useAuthStore()
 const companyCountry = computed(() => authStore.user?.company_country || 'PHL')
 const isPHL = computed(() => companyCountry.value === 'PHL')
+const isSGP = computed(() => companyCountry.value === 'SGP')
 const loading = ref(false)
 const logoUploading = ref(false)
 const logoUrl = ref<string | null>(null)
@@ -38,7 +39,29 @@ const form = ref({
   contact_person: '',
   contact_email: '',
   contact_phone: '',
+  uen: '',
+  cpf_csn: '',
 })
+
+// Singapore: check the UEN against the public register (data.gov.sg).
+const uenCheck = ref<{ name: string; status: string; type: string; address: string; registered: boolean } | null>(null)
+const uenChecking = ref(false)
+async function checkUEN() {
+  if (!form.value.uen) return
+  uenChecking.value = true
+  uenCheck.value = null
+  try {
+    const res = await companyAPI.uenLookup(form.value.uen) as { data: { registered: boolean; entity: Record<string, string> } }
+    const e = res.data.entity
+    uenCheck.value = { name: e.entity_name, status: e.uen_status_desc, type: e.entity_type_desc,
+      address: [e.reg_street_name, e.reg_postal_code].filter(Boolean).join(' '), registered: res.data.registered }
+    if (!form.value.legal_name) form.value.legal_name = e.entity_name
+  } catch (e) {
+    message.error((e as { data?: { error?: { message?: string } } }).data?.error?.message || t('common.failed'))
+  } finally {
+    uenChecking.value = false
+  }
+}
 
 const payFreqOptions = computed(() => [
   { label: t('settings.semiMonthly'), value: 'semi_monthly' },
@@ -78,6 +101,8 @@ onMounted(async () => {
     form.value.contact_person = company.contact_person || ''
     form.value.contact_email = company.contact_email || ''
     form.value.contact_phone = company.contact_phone || ''
+    form.value.uen = company.uen || ''
+    form.value.cpf_csn = company.cpf_csn || ''
     logoUrl.value = company.logo_url || null
   } catch (e) {
     console.error('Failed to load company settings', e)
@@ -90,8 +115,8 @@ async function handleSave() {
   try {
     await companyAPI.update(form.value)
     message.success(t('settings.saved'))
-  } catch {
-    message.error(t('settings.saveFailed'))
+  } catch (e) {
+    message.error((e as { data?: { error?: { message?: string } } }).data?.error?.message || t('settings.saveFailed'))
   } finally {
     loading.value = false
   }
@@ -448,7 +473,7 @@ onMounted(async () => {
         <NFormItem :label="t('settings.legalName')">
           <NInput v-model:value="form.legal_name" />
         </NFormItem>
-        <NFormItem :label="t('settings.tin')">
+        <NFormItem v-if="!isSGP" :label="t('settings.tin')">
           <NInput v-model:value="form.tin" />
         </NFormItem>
         <NFormItem v-if="isPHL" :label="t('settings.birRdo')">
@@ -486,6 +511,26 @@ onMounted(async () => {
         </NFormItem>
         <NFormItem :label="t('settings.pagibigErNo')">
           <NInput v-model:value="form.pagibig_er_no" />
+        </NFormItem>
+        <NButton type="primary" :loading="loading" attr-type="submit">{{ t('common.save') }}</NButton>
+      </NForm>
+    </NCard>
+
+    <!-- Government Registration (Singapore — IRAS / CPF Board) -->
+    <NCard v-if="isSGP" :title="t('settings.govRegistration')" style="margin-bottom: 24px;">
+      <NForm @submit.prevent="handleSave" label-placement="left" label-width="180">
+        <NFormItem :label="t('settings.uen')">
+          <NSpace :size="8" style="width: 100%;" :wrap="false">
+            <NInput v-model:value="form.uen" placeholder="201812345K" style="width: 220px;" />
+            <NButton :loading="uenChecking" :disabled="!form.uen" @click="checkUEN">{{ t('settings.uenCheck') }}</NButton>
+          </NSpace>
+        </NFormItem>
+        <NAlert v-if="uenCheck" :type="uenCheck.registered ? 'success' : 'warning'" style="margin-bottom: 16px;">
+          <strong>{{ uenCheck.name }}</strong> — {{ uenCheck.status }} · {{ uenCheck.type }}<span v-if="uenCheck.address"> · {{ uenCheck.address }}</span>
+          <div style="font-size: 12px; opacity: .8;">{{ t('settings.uenSource') }}</div>
+        </NAlert>
+        <NFormItem :label="t('settings.cpfCsn')">
+          <NInput v-model:value="form.cpf_csn" placeholder="201812345K-PTE-01" style="width: 220px;" />
         </NFormItem>
         <NButton type="primary" :loading="loading" attr-type="submit">{{ t('common.save') }}</NButton>
       </NForm>

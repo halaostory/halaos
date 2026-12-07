@@ -15,7 +15,9 @@ var (
 )
 
 // Normalize upper-cases and strips spaces.
-func Normalize(s string) string { return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", "")) }
+func Normalize(s string) string {
+	return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
+}
 
 // ValidNRIC checks an NRIC or FIN, including its check letter (S/T/F/G).
 // M-series FINs are checked for format only.

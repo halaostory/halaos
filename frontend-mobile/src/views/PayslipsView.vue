@@ -23,7 +23,7 @@ const payslips = ref<Payslip[]>([]);
 // The API keeps a payslip's figures in `payload` (with a `breakdown`);
 // flatten them for display.
 const EARN = ["basic_pay", "overtime_pay", "holiday_pay", "night_diff", "bonus_pay", "allowances"];
-const DEDUCT = ["sss_ee", "philhealth_ee", "pagibig_ee", "withholding_tax", "late_deduction", "undertime_deduction", "leave_deduction", "federal_tax", "state_tax", "social_security_ee", "medicare_ee", "epf_ee", "cpf_ee", "loan_deduction", "other_deductions"];
+const DEDUCT = ["sss_ee", "philhealth_ee", "pagibig_ee", "withholding_tax", "late_deduction", "undertime_deduction", "leave_deduction", "federal_tax", "state_tax", "social_security_ee", "medicare_ee", "epf_ee", "cpf_ee", "shg", "loan_deduction", "other_deductions"];
 function fromApi(raw: Payslip & { payload?: Record<string, unknown> }): Payslip {
   const pl = (raw.payload || {}) as Record<string, unknown>;
   const bd = (pl.breakdown || {}) as Record<string, unknown>;

@@ -6,7 +6,9 @@ import {
   NAlert, NList, NListItem, NTimeline, NTimelineItem, NForm, NFormItem, NEmpty, NSwitch, NImage, NText,
   useMessage, useDialog, type DataTableColumns,
 } from 'naive-ui'
+import { useRoute, useRouter } from 'vue-router'
 import { govAPI } from '../api/client'
+import { useAuthStore } from '../stores/auth'
 
 interface Form { code: string; country: string; agency: string; name: string; frequency: string; channels: string[]; portal: string; portal_url: string; steps: string[]; notes?: string; file_format: string }
 interface Sub { id: number; agency: string; form_code: string; period: string; channel: string; status: string; due_date: string | null; reference_no: string | null; error_message: string | null; file_name: string | null; dry_run: boolean; created_at: string }
@@ -134,6 +136,38 @@ async function download() {
   a.click()
 }
 
+// ── Corppass-authorised API (IRAS AIS-API) ────────────────
+const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
+const ais = ref<{ configured: boolean; env?: string }>({ configured: false })
+const cp = ref({ name: '', phone: '', email: '', amendment: false })
+const cpBusy = ref(false)
+async function corppass(validateOnly: boolean) {
+  const s = detail.value!.submission
+  cpBusy.value = true
+  try {
+    const res = unwrap<{ authorize_url: string }>(await govAPI.corppass(s.id, {
+      name: cp.value.name, phone: cp.value.phone, email: cp.value.email, validate_only: validateOnly, amendment: cp.value.amendment,
+    }))
+    window.location.href = res.authorize_url // Corppass sign-in, then back here
+  } catch (e) {
+    message.error(errMsg(e))
+    cpBusy.value = false
+  }
+}
+// Back from Corppass: /gov-filings?submission=ID&corppass=ok|error&msg=…
+async function handleCorppassReturn() {
+  const q = route.query
+  if (!q.corppass) return
+  const msg = String(q.msg || '')
+  if (q.corppass === 'ok') dialog.success({ title: t('gov.cpDone'), content: msg, positiveText: t('common.confirm') })
+  else dialog.error({ title: t('gov.cpFailed'), content: msg, positiveText: t('common.confirm') })
+  const id = Number(q.submission)
+  router.replace({ query: {} })
+  if (id) await openDetail(id)
+}
+
 // ── human hand-off (CAPTCHA / OTP) ────────────────────────
 async function loadHumans() {
   const list = unwrap<HumanReq[]>(await govAPI.humanRequests()) || []
@@ -227,6 +261,12 @@ let timer: number | undefined
 onMounted(async () => {
   forms.value = unwrap<Form[]>(await govAPI.forms()) || []
   await Promise.all([loadSubs(), loadHumans(), loadAccounts(), loadPlaybooks()])
+  try { ais.value = unwrap<{ configured: boolean; env?: string }>(await govAPI.aisStatus()) } catch { /* optional */ }
+  const u = authStore.user as { first_name?: string; last_name?: string; email?: string; phone?: string } | null
+  cp.value.name = [u?.first_name, u?.last_name].filter(Boolean).join(' ')
+  cp.value.email = u?.email || ''
+  cp.value.phone = u?.phone || ''
+  await handleCorppassReturn()
   timer = window.setInterval(async () => {
     await loadHumans()
     const st = detail.value?.submission.status
@@ -404,6 +444,22 @@ const statusOptions = computed(() => ['draft', 'ready', 'approved', 'running', '
             <NButton v-if="['draft', 'ready', 'approved', 'failed', 'needs_human'].includes(detail.submission.status)" quaternary type="error"
               @click="act(() => govAPI.cancel(detail!.submission.id), t('gov.st_cancelled'))">{{ t('common.cancel') }}</NButton>
           </NSpace>
+
+          <NCard v-if="detail.submission.channel === 'corppass_api' && ['ready', 'approved', 'failed'].includes(detail.submission.status)" size="small" :title="t('gov.cpTitle')">
+            <NAlert v-if="!ais.configured" type="warning" style="margin-bottom: 8px">{{ t('gov.cpNotConfigured') }}</NAlert>
+            <NAlert v-else-if="ais.env !== 'production'" type="info" style="margin-bottom: 8px">{{ t('gov.cpSandbox') }}</NAlert>
+            <NText depth="3" style="display: block; margin-bottom: 8px; font-size: 12px">{{ t('gov.cpHint') }}</NText>
+            <NForm label-placement="left" label-width="150" size="small">
+              <NFormItem :label="t('gov.cpName')"><NInput v-model:value="cp.name" /></NFormItem>
+              <NFormItem :label="t('gov.cpPhone')"><NInput v-model:value="cp.phone" placeholder="91234567" /></NFormItem>
+              <NFormItem :label="t('gov.cpEmail')"><NInput v-model:value="cp.email" /></NFormItem>
+              <NFormItem :label="t('gov.cpAmendment')"><NSwitch v-model:value="cp.amendment" /></NFormItem>
+            </NForm>
+            <NSpace>
+              <NButton :loading="cpBusy" :disabled="!ais.configured" @click="corppass(true)">{{ t('gov.cpValidate') }}</NButton>
+              <NButton v-if="detail.submission.status === 'approved'" type="primary" :loading="cpBusy" :disabled="!ais.configured" @click="corppass(false)">{{ t('gov.cpSubmit') }}</NButton>
+            </NSpace>
+          </NCard>
 
           <NCard v-if="(detail.submission.status === 'approved' && detail.submission.channel === 'manual') || detail.submission.status === 'failed'" size="small" :title="t('gov.recordTitle')">
             <NSpace>

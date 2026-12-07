@@ -40,7 +40,7 @@ Legend: ✅ shipped · 🟡 partial · ⬜ not yet · — not applicable
 
 | Warp | HalaPeople | Status |
 |---|---|:-:|
-| Full-service payroll, gross-to-net, review and approve | PH (and LK/US engines), review and approve, payslips | ✅ |
+| Full-service payroll, gross-to-net, review and approve | PH and SG (CPF, SDL, self-help groups), plus LK/US engines; review and approve, payslips | ✅ |
 | Multiple pay schedules, proration | Monthly, semi-monthly, bi-weekly and weekly schedules per company, prorated | ✅ |
 | Auto-Pay (runs on schedule) | Auto-run, plus optional auto-approve under a limit | ✅ |
 | Unlimited off-cycle runs; termination payroll created automatically | Off-cycle runs; final pay computed on termination and released as an off-cycle run after approval | ✅ |
@@ -57,6 +57,8 @@ Legend: ✅ shipped · 🟡 partial · ⬜ not yet · — not applicable
 | Notice handling: AI triages, researches and drafts/files a response; ~80% auto-resolved | Notices: AI or rules read the notice and match it to your filings. Proof-of-filing reply is drafted, missing return prepared in one click, audits escalated. The share the agent can resolve is shown | ✅ |
 | "Tax & Compliance" dashboard with a log of what was automated | Compliance → Agencies: one row per agency with employer number, status, last filed (form · period · reference no.), next due (overdue in red), open notices and the agent's latest filing/notice activity; attention-first sort, click-through. Plus the Government filings page, Home registrations panel and routine run logs | ✅ |
 | Compliance team that takes responsibility for errors | — (open-source software; no service team) | — |
+| Filing through official government APIs | Singapore: IR8A employment income goes to IRAS through the AIS-API 2.0 (APEX). The approver signs in with Corppass for each submission (OAuth 2.1 + PKCE, 5-minute token), "Validate with IRAS" runs IRAS's checks without filing, the acknowledgement number is stored. See `docs/singapore.md` | 🟡 Needs the operator's APEX app and IRAS production approval |
+| State holiday / registration data kept current | Singapore public holidays synced daily from MOM's list on data.gov.sg; UEN checked against the public UEN register (ACRA) in Settings | ✅ |
 
 ## HRIS and lifecycle
 
@@ -108,4 +110,4 @@ Legend: ✅ shipped · 🟡 partial · ⬜ not yet · — not applicable
 
 ## Next up
 
-1. Singapore (CPF, IRAS AIS) and Malaysia (EPF, SOCSO, EIS, PCB) payroll and filings.
+1. Malaysia (EPF, SOCSO, EIS, PCB) payroll and filings. Singapore payroll, CPF and IR8A shipped — see `docs/singapore.md` for what is still manual (CPF submission, Appendix 8A/8B, Myinfo).

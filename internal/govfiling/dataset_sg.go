@@ -49,10 +49,13 @@ func buildSG(ctx context.Context, q *store.Queries, companyID int64, spec FormSp
 			continue
 		}
 		ds.Columns = []string{"gross_salary", "bonus", "cpf_employee", "donations"}
-		ds.FieldColumns = []string{"date_of_birth", "gender", "nationality", "date_of_commencement"}
-		dob := ""
+		ds.FieldColumns = []string{"date_of_birth", "gender", "nationality", "date_of_commencement", "date_of_cessation", "designation"}
+		dob, cessation := "", ""
 		if r.BirthDate.Valid {
 			dob = r.BirthDate.Time.Format("2006-01-02")
+		}
+		if r.SeparationDate.Valid && !r.SeparationDate.Time.Before(from) && !r.SeparationDate.Time.After(to) {
+			cessation = r.SeparationDate.Time.Format("2006-01-02")
 		}
 		ds.Lines = append(ds.Lines, Line{EmployeeNo: r.EmployeeNo, Name: name, MemberID: r.NricFin,
 			Amounts: map[string]float64{
@@ -60,7 +63,9 @@ func buildSG(ctx context.Context, q *store.Queries, companyID int64, spec FormSp
 				"cpf_employee": r2(f(r.CpfEe)), "donations": r2(f(r.Shg)),
 			},
 			Fields: map[string]string{"date_of_birth": dob, "gender": r.Gender, "nationality": r.Nationality,
-				"date_of_commencement": r.HireDate.Format("2006-01-02")}})
+				"date_of_commencement": r.HireDate.Format("2006-01-02"), "date_of_cessation": cessation,
+				"designation": r.Designation, "residency": r.SgResidency, "shg_fund": r.SgShg,
+				"address_line1": r.AddressLine1, "address_line2": r.AddressLine2, "postal_code": r.PostalCode}})
 	}
 	return nil
 }

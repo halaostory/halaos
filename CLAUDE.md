@@ -68,3 +68,9 @@ cd frontend && npm install && npm run dev
 - New handlers must be registered via `a.mod(edition.ModX, protected)` in `internal/app/bootstrap.go`; new AI tool groups need a module in `toolGroups` (`internal/ai/tools.go`); new pages need a module in `routeModule` (`frontend/src/edition.ts`).
 - New pages need i18n keys in both `frontend/src/i18n/en.ts` and `zh.ts`; type-check with `npx vue-tsc --noEmit -p tsconfig.app.json`.
 - Docs: `docs/halapeople.md`; deploy: `docker-compose.people.yml`.
+
+## Singapore
+- Payroll: `internal/payroll/sgcpf.go` (CPF/SDL/SHG tables, add a new `sgRateTables` entry when rates change), `country_sg.go`; employee SG fields via `PUT /employees/:id/sg-profile`; IDs in `internal/sgid`.
+- Filings: `cpf_contribution` (manual, EZPay) and `iras_ir8a` via IRAS AIS-API 2.0 on channel `corppass_api` (`internal/govfiling/irasais.go`, `corppass.go`; per-submission Corppass sign-in, `APEX_*` env). Never file without the approver's Corppass login.
+- data.gov.sg: `internal/sggov` (UEN lookup, MOM public holidays; holiday sync daily in the worker).
+- Docs: `docs/singapore.md`.

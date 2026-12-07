@@ -250,6 +250,30 @@ func (q *Queries) ConsumeGovHumanRequest(ctx context.Context, id int64) (Consume
 	return i, err
 }
 
+const consumeGovOAuthState = `-- name: ConsumeGovOAuthState :one
+UPDATE gov_oauth_states SET used_at = NOW()
+WHERE state_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+RETURNING state_hash, company_id, submission_id, user_id, code_verifier, params, expires_at, used_at, created_at
+`
+
+// Single use: the row is marked used in the same statement that reads it.
+func (q *Queries) ConsumeGovOAuthState(ctx context.Context, stateHash string) (GovOauthState, error) {
+	row := q.db.QueryRow(ctx, consumeGovOAuthState, stateHash)
+	var i GovOauthState
+	err := row.Scan(
+		&i.StateHash,
+		&i.CompanyID,
+		&i.SubmissionID,
+		&i.UserID,
+		&i.CodeVerifier,
+		&i.Params,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const countGovSubmissionsByStatus = `-- name: CountGovSubmissionsByStatus :many
 SELECT status, COUNT(*)::bigint AS n FROM gov_submissions
 WHERE company_id = $1 GROUP BY status
@@ -320,6 +344,34 @@ func (q *Queries) CreateGovHumanRequest(ctx context.Context, arg CreateGovHumanR
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const createGovOAuthState = `-- name: CreateGovOAuthState :exec
+INSERT INTO gov_oauth_states (state_hash, company_id, submission_id, user_id, code_verifier, params, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type CreateGovOAuthStateParams struct {
+	StateHash    string          `json:"state_hash"`
+	CompanyID    int64           `json:"company_id"`
+	SubmissionID int64           `json:"submission_id"`
+	UserID       int64           `json:"user_id"`
+	CodeVerifier string          `json:"code_verifier"`
+	Params       json.RawMessage `json:"params"`
+	ExpiresAt    time.Time       `json:"expires_at"`
+}
+
+func (q *Queries) CreateGovOAuthState(ctx context.Context, arg CreateGovOAuthStateParams) error {
+	_, err := q.db.Exec(ctx, createGovOAuthState,
+		arg.StateHash,
+		arg.CompanyID,
+		arg.SubmissionID,
+		arg.UserID,
+		arg.CodeVerifier,
+		arg.Params,
+		arg.ExpiresAt,
+	)
+	return err
 }
 
 const createGovSubmission = `-- name: CreateGovSubmission :one
@@ -1266,6 +1318,15 @@ func (q *Queries) MarkTaxFilingFiled(ctx context.Context, arg MarkTaxFilingFiled
 		arg.ProofPath,
 		arg.FiledBy,
 	)
+	return err
+}
+
+const purgeGovOAuthStates = `-- name: PurgeGovOAuthStates :exec
+DELETE FROM gov_oauth_states WHERE expires_at < NOW() - INTERVAL '1 day'
+`
+
+func (q *Queries) PurgeGovOAuthStates(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, purgeGovOAuthStates)
 	return err
 }
 

@@ -1,7 +1,9 @@
 package company
 
 import (
+	"context"
 	"fmt"
+	"github.com/halaostory/halaos/internal/sggov"
 	"github.com/halaostory/halaos/internal/sgid"
 	"io"
 	"log/slog"
@@ -23,6 +25,12 @@ type Handler struct {
 	queries *store.Queries
 	pool    *pgxpool.Pool
 	logger  *slog.Logger
+	uen     UENSource // nil = data.gov.sg
+}
+
+// UENSource looks up Singapore entities by UEN.
+type UENSource interface {
+	LookupUEN(ctx context.Context, uen string) (*sggov.Entity, error)
 }
 
 func NewHandler(queries *store.Queries, pool *pgxpool.Pool, logger *slog.Logger) *Handler {

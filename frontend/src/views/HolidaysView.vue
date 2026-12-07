@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, h, onMounted } from 'vue'
+import { ref, h, computed, onMounted } from 'vue'
+import { useAuthStore } from '../stores/auth'
 import { useI18n } from 'vue-i18n'
 import { NDataTable, NButton, NSpace, NTag, NSelect, NModal, NForm, NFormItem, NInput, NDatePicker, useMessage, type DataTableColumns } from 'naive-ui'
 import { holidayAPI } from '../api/client'
@@ -11,6 +12,23 @@ const data = ref<Record<string, unknown>[]>([])
 const loading = ref(false)
 const year = ref(new Date().getFullYear())
 const showModal = ref(false)
+const authStore = useAuthStore()
+// Countries whose official holiday list HalaPeople can sync (Singapore: MOM via data.gov.sg).
+const canSyncOfficial = computed(() => authStore.user?.company_country === 'SGP')
+const syncing = ref(false)
+
+async function syncOfficial() {
+  syncing.value = true
+  try {
+    const res = await holidayAPI.syncOfficial(year.value) as { data: { added: number } }
+    message.success(t('holiday.syncedOfficial', { n: res.data?.added ?? 0 }))
+    loadData()
+  } catch (e) {
+    message.error((e as { data?: { error?: { message?: string } } }).data?.error?.message || t('common.failed'))
+  } finally {
+    syncing.value = false
+  }
+}
 
 const form = ref({
   name: '',
@@ -124,6 +142,7 @@ async function handleDelete(id: number) {
       <h2>{{ t('holiday.title') }}</h2>
       <NSpace>
         <NSelect :value="year" :options="yearOptions" @update:value="handleYearChange" style="width: 100px;" />
+        <NButton v-if="canSyncOfficial" :loading="syncing" @click="syncOfficial">{{ t('holiday.syncOfficial') }}</NButton>
         <NButton type="primary" @click="showModal = true">{{ t('holiday.addHoliday') }}</NButton>
       </NSpace>
     </NSpace>

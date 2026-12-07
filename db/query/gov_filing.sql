@@ -234,3 +234,16 @@ SELECT id, status, created_at FROM gov_submissions
 WHERE company_id = $1 AND agency = $2 AND form_code = $3 AND period = $4
   AND status NOT IN ('failed', 'cancelled')
 LIMIT 1;
+
+-- name: CreateGovOAuthState :exec
+INSERT INTO gov_oauth_states (state_hash, company_id, submission_id, user_id, code_verifier, params, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: ConsumeGovOAuthState :one
+-- Single use: the row is marked used in the same statement that reads it.
+UPDATE gov_oauth_states SET used_at = NOW()
+WHERE state_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+RETURNING *;
+
+-- name: PurgeGovOAuthStates :exec
+DELETE FROM gov_oauth_states WHERE expires_at < NOW() - INTERVAL '1 day';

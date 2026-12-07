@@ -149,6 +149,7 @@ export default {
       medicare_ee: '医疗保险',
       epf_ee: 'EPF',
       cpf_ee: 'CPF',
+      shg: '自助团体捐款',
       loan_deduction: '借款扣还',
       other_deductions: '其他扣款',
     },

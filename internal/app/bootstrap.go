@@ -439,6 +439,8 @@ func (a *App) setupRoutes() {
 	govSvc := govfiling.NewService(a.Queries, a.Pool, a.Logger, govfiling.ServiceConfigFromEnv(a.Cfg.Integration.EncryptionKey, aiProvider, a.Email, a.Logger))
 	govHandler := govfiling.NewHandler(govSvc, a.Queries, a.Logger)
 	govHandler.RegisterRoutes(a.mod(edition.ModCompliance, protected))
+	govHandler.SetAppURL(a.Cfg.Resend.BaseURL)
+	govHandler.RegisterPublic(a.mod(edition.ModCompliance, api), a.Limiter.LoginMiddleware())
 
 	// Agent routines (New hire, Offboarding, Pre-payroll check, Filing autopilot)
 	routineEngine := &routines.Engine{

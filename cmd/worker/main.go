@@ -22,11 +22,13 @@ import (
 	"github.com/halaostory/halaos/internal/edition"
 	"github.com/halaostory/halaos/internal/email"
 	"github.com/halaostory/halaos/internal/govfiling"
+	"github.com/halaostory/halaos/internal/holiday"
 	"github.com/halaostory/halaos/internal/integration"
 	"github.com/halaostory/halaos/internal/leavepolicy"
 	"github.com/halaostory/halaos/internal/lifecycle"
 	"github.com/halaostory/halaos/internal/payroll"
 	"github.com/halaostory/halaos/internal/routines"
+	"github.com/halaostory/halaos/internal/sggov"
 	"github.com/halaostory/halaos/internal/store"
 	"github.com/halaostory/halaos/internal/workflow"
 )
@@ -324,6 +326,15 @@ func runPeriodicJobs(ctx context.Context, queries *store.Queries, pool *pgxpool.
 
 	// Generate compliance alerts (daily)
 	generateComplianceAlerts(ctx, queries, pool, logger)
+
+	// Official public holidays (Singapore: MOM's list on data.gov.sg), daily at 03:00
+	if now := time.Now(); now.Hour() == 3 {
+		if n, err := holiday.SyncAllOfficial(ctx, queries, sggov.New(), "SGP", now.Year(), now.Year()+1); err != nil {
+			logger.Warn("official holiday sync failed", "error", err)
+		} else if n > 0 {
+			logger.Info("official holidays added", "count", n)
+		}
+	}
 
 	// Auto-regularize probationary employees (daily)
 	autoRegularize(ctx, queries, pool, logger)

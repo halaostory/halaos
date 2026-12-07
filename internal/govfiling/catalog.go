@@ -27,6 +27,9 @@ const (
 	ChannelEmail   Channel = "email"
 	ChannelBrowser Channel = "browser"
 	ChannelManual  Channel = "manual"
+	// ChannelCorppass is an official agency API that needs a person of the
+	// employer to sign in with Corppass for each submission (IRAS AIS-API).
+	ChannelCorppass Channel = "corppass_api"
 )
 
 // FormSpec describes one statutory return the agent knows how to handle.
@@ -207,14 +210,16 @@ var catalog = map[string]FormSpec{
 	"iras_ir8a": {
 		Code: "iras_ir8a", Country: "SGP", Agency: "IRAS", Frequency: "annual",
 		Name:     "IRAS IR8A employment income (Auto-Inclusion Scheme)",
-		Channels: []Channel{ChannelManual}, Portal: "iras_ais", PortalURL: "https://mytax.iras.gov.sg",
-		FileFormat: "IR8A data (CSV)",
+		Channels: []Channel{ChannelCorppass, ChannelManual}, Portal: "iras_ais", PortalURL: "https://mytax.iras.gov.sg",
+		FileFormat: "IR8A data (CSV); AIS-API 2.0 JSON when sent through the API",
 		Steps: []string{
+			"Through the IRAS API (when configured): approve, press “Sign in with Corppass”, and HalaPeople sends the records to IRAS and stores the acknowledgement number. Use “Validate with IRAS” first to see IRAS's checks without filing.",
+			"Otherwise:",
 			"Check each employee's NRIC/FIN, salary, bonus, CPF and donations against payroll.",
 			"Log in to myTax Portal with Singpass (Corppass) → Employment Income Records, and key in or upload the records for each employee.",
 			"Submit by 1 March and record the acknowledgement number here. Give each employee their IR8A by 1 March.",
 		},
-		Notes: "Employers with 5 or more employees (or who received a notice) must submit under the Auto-Inclusion Scheme. Benefits-in-kind (Appendix 8A) and IR8S are not generated yet.",
+		Notes: "Employers with 5 or more employees (or who received a notice) must submit under the Auto-Inclusion Scheme. Benefits-in-kind (Appendix 8A) and share gains (Appendix 8B) are not generated yet. MBMF deductions are reported as Mosque Building Fund contributions; check the split with Mendaki if needed.",
 	},
 	"cpf_contribution": {
 		Code: "cpf_contribution", Country: "SGP", Agency: "CPF", Frequency: "monthly",

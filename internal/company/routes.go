@@ -9,6 +9,7 @@ func (h *Handler) RegisterRoutes(protected *gin.RouterGroup) {
 	protected.GET("/companies", h.ListUserCompanies)
 	protected.GET("/company", h.GetCompany)
 	protected.PUT("/company", auth.AdminOnly(), h.UpdateCompany)
+	protected.GET("/company/uen-lookup", auth.AdminOnly(), h.LookupUEN)
 	protected.POST("/company/logo", auth.AdminOnly(), h.UploadLogo)
 	protected.GET("/company/departments", h.ListDepartments)
 	protected.POST("/company/departments", auth.AdminOnly(), h.CreateDepartment)

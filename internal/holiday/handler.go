@@ -15,9 +15,10 @@ import (
 )
 
 type Handler struct {
-	queries *store.Queries
-	pool    *pgxpool.Pool
-	logger  *slog.Logger
+	queries  *store.Queries
+	pool     *pgxpool.Pool
+	logger   *slog.Logger
+	official OfficialSource // overrides the per-country source (tests)
 }
 
 func NewHandler(queries *store.Queries, pool *pgxpool.Pool, logger *slog.Logger) *Handler {
