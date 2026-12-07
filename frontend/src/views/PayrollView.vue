@@ -75,6 +75,7 @@ const authStore = useAuthStore();
 const companyCountry = computed(() => authStore.user?.company_country || "PHL");
 const isLKA = computed(() => companyCountry.value === "LKA");
 const isUSA = computed(() => companyCountry.value === "USA");
+const isSGP = computed(() => companyCountry.value === "SGP");
 
 // Active tab
 const activeTab = ref("cycles");
@@ -1468,6 +1469,11 @@ function formatRatingMap(rm: Record<string, number>): string {
             { title: t('payroll.usa.medicareEE'), key: 'medicare_ee', width: 90, render: (r: Record<string, unknown>) => formatCurrency(r.medicare_ee) },
             { title: t('payroll.usa.stateTax'), key: 'state_tax', width: 100, render: (r: Record<string, unknown>) => formatCurrency(r.state_tax) },
             { title: t('payroll.usa.pretaxDeductions'), key: 'pretax_deductions', width: 120, render: (r: Record<string, unknown>) => formatCurrency(r.pretax_deductions) },
+          ] : isSGP ? [
+            { title: t('sg.cpfEE'), key: 'cpf_ee', width: 100, render: (r: Record<string, unknown>) => formatCurrency(r.cpf_ee) },
+            { title: t('sg.cpfER'), key: 'cpf_er', width: 100, render: (r: Record<string, unknown>) => formatCurrency(r.cpf_er) },
+            { title: t('sg.sdl'), key: 'sdl', width: 80, render: (r: Record<string, unknown>) => formatCurrency(r.sdl) },
+            { title: t('sg.shgAmt'), key: 'shg', width: 80, render: (r: Record<string, unknown>) => formatCurrency(r.shg) },
           ] : isLKA ? [
             { title: 'EPF (EE)', key: 'epf_ee', width: 90, render: (r: Record<string, unknown>) => formatCurrency(r.epf_ee) },
             { title: 'EPF (ER)', key: 'epf_er', width: 90, render: (r: Record<string, unknown>) => formatCurrency(r.epf_er) },

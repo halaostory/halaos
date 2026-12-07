@@ -103,3 +103,40 @@ WHERE pc.company_id = $1
   AND pc.period_start < $3
   AND pr.status IN ('completed', 'ready_for_approval')
 ORDER BY e.last_name, e.first_name, pc.period_start;
+
+-- name: SGPayrollTotalsForPeriod :many
+-- Singapore: per-employee wages and contributions for payroll whose period
+-- ends within [$2, $3] (latest run of each cycle only).
+SELECT pi.employee_id,
+       e.employee_no, e.first_name, e.last_name,
+       e.birth_date, e.hire_date, COALESCE(e.gender, '')::text AS gender,
+       COALESCE(e.nationality, '')::text AS nationality,
+       COALESCE(ep.nric_fin, '')::text AS nric_fin,
+       COALESCE(ep.sg_residency, '')::text AS sg_residency,
+       COALESCE(ep.sg_shg, '')::text AS sg_shg,
+       e.separation_date,
+       COALESCE(pos.title, '')::text AS designation,
+       COALESCE(ep.address_line1, '')::text AS address_line1,
+       COALESCE(ep.address_line2, '')::text AS address_line2,
+       COALESCE(ep.zip_code, '')::text AS postal_code,
+       SUM(pi.gross_pay - pi.bonus_pay)::numeric AS ordinary_wages,
+       SUM(pi.bonus_pay)::numeric AS additional_wages,
+       SUM(pi.cpf_ow)::numeric AS cpf_ow,
+       SUM(pi.cpf_aw)::numeric AS cpf_aw,
+       SUM(pi.cpf_ee)::numeric AS cpf_ee,
+       SUM(pi.cpf_er)::numeric AS cpf_er,
+       SUM(pi.sdl)::numeric AS sdl,
+       SUM(pi.shg)::numeric AS shg
+FROM payroll_items pi
+JOIN payroll_runs pr ON pr.id = pi.run_id
+JOIN payroll_cycles pc ON pc.id = pr.cycle_id
+JOIN employees e ON e.id = pi.employee_id
+LEFT JOIN employee_profiles ep ON ep.employee_id = e.id
+LEFT JOIN positions pos ON pos.id = e.position_id
+WHERE pc.company_id = $1
+  AND pc.period_end BETWEEN $2 AND $3
+  AND pr.status IN ('completed', 'ready_for_approval')
+GROUP BY pi.employee_id, e.employee_no, e.first_name, e.last_name, e.birth_date, e.hire_date, e.gender, e.nationality,
+         ep.nric_fin, ep.sg_residency, ep.sg_shg, e.separation_date, pos.title,
+         ep.address_line1, ep.address_line2, ep.zip_code
+ORDER BY e.last_name, e.first_name;

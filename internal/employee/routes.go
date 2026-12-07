@@ -12,6 +12,7 @@ func (h *Handler) RegisterRoutes(protected *gin.RouterGroup) {
 	protected.PUT("/employees/:id", auth.AdminOnly(), h.recordAccess(accessBasic), h.UpdateEmployee)
 	protected.GET("/employees/:id/profile", h.recordAccess(accessPrivate), h.GetProfile)
 	protected.PUT("/employees/:id/profile", auth.AdminOnly(), h.recordAccess(accessBasic), h.UpdateProfile)
+	protected.PUT("/employees/:id/sg-profile", auth.AdminOnly(), h.recordAccess(accessBasic), h.UpdateSGProfile)
 	protected.GET("/employees/:id/documents", h.recordAccess(accessPrivate), h.ListDocuments)
 	protected.POST("/employees/:id/documents", auth.AdminOnly(), h.recordAccess(accessBasic), h.UploadDocument)
 	protected.GET("/employees/:id/documents/:doc_id/download", h.recordAccess(accessPrivate), h.DownloadDocument)

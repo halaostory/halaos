@@ -285,16 +285,18 @@ func (s *Service) execBrowser(ctx context.Context, sub store.GovSubmission) (str
 	if !pb.Verified && !sub.DryRun {
 		return "", nil, false, errors.New("playbook is not verified; only dry runs are allowed")
 	}
-	if sub.PortalAccountID == nil {
-		return "", nil, false, errors.New("no portal credentials configured")
-	}
-	acc, err := s.q.GetGovPortalAccount(ctx, store.GetGovPortalAccountParams{ID: *sub.PortalAccountID, CompanyID: sub.CompanyID})
-	if err != nil {
-		return "", nil, false, err
-	}
-	creds, err := s.decryptCreds(acc)
-	if err != nil {
-		return "", nil, false, err
+	creds := map[string]string{}
+	if pb.Playbook.UsesCredentials() {
+		if sub.PortalAccountID == nil {
+			return "", nil, false, errors.New("no portal credentials configured")
+		}
+		acc, err := s.q.GetGovPortalAccount(ctx, store.GetGovPortalAccountParams{ID: *sub.PortalAccountID, CompanyID: sub.CompanyID})
+		if err != nil {
+			return "", nil, false, err
+		}
+		if creds, err = s.decryptCreds(acc); err != nil {
+			return "", nil, false, err
+		}
 	}
 	_, full, err := s.readFile(sub)
 	if err != nil {
@@ -312,8 +314,20 @@ func (s *Service) execBrowser(ctx context.Context, sub store.GovSubmission) (str
 	if y, m, ok := strings.Cut(sub.Period, "-"); ok {
 		data["year"], data["month"] = y, m
 	}
+	// Per-employee lines for for_each_line blocks.
+	lines := make([]map[string]string, 0, len(ds.Lines))
+	for _, l := range ds.Lines {
+		m := map[string]string{"employee_no": l.EmployeeNo, "name": l.Name, "member_id": l.MemberID}
+		for k, v := range l.Amounts {
+			m[k] = fmt.Sprintf("%.2f", v)
+		}
+		for k, v := range l.Fields {
+			m[k] = v
+		}
+		lines = append(lines, m)
+	}
 	hooks := &dbHooks{s: s, sub: sub}
-	res, err := s.runner.Run(ctx, pb.Playbook, browser.Vars{Creds: creds, Data: data, File: full}, hooks, browser.Options{DryRun: sub.DryRun})
+	res, err := s.runner.Run(ctx, pb.Playbook, browser.Vars{Creds: creds, Data: data, File: full, Lines: lines}, hooks, browser.Options{DryRun: sub.DryRun})
 	if err != nil {
 		return "", nil, false, err
 	}
@@ -390,6 +404,88 @@ func (h *dbHooks) Evidence(name string, png []byte) (string, error) {
 	return rel, nil
 }
 
+// ping tells the team chat a person is needed (the run waits meanwhile).
+func (h *dbHooks) ping(prompt string) {
+	if h.s.alerts == nil {
+		return
+	}
+	h.s.alerts.Notify(h.sub.CompanyID, "agent_attention", fmt.Sprintf("🙋 *%s %s %s* needs you: %s", h.sub.Agency, h.sub.FormCode, h.sub.Period, prompt),
+		fmt.Sprintf("/gov-filings?id=%d", h.sub.ID))
+}
+
+// WaitHuman shows a live view of the browser (refreshed every couple of
+// seconds) until the page reaches the expected state — e.g. the person
+// scanned the Singpass QR code — or the person presses Done.
+func (h *dbHooks) WaitHuman(ctx context.Context, name, prompt string, refresh func() []byte, done func() bool) error {
+	livePath := filepath.Join(fmt.Sprint(h.sub.CompanyID), "evidence", fmt.Sprint(h.sub.ID), "live-"+safeName(name)+".jpg")
+	writeLive := func() *string {
+		png := refresh()
+		if len(png) == 0 {
+			return nil
+		}
+		full := filepath.Join(h.s.dir, livePath)
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+			return nil
+		}
+		tmp := full + ".tmp"
+		if os.WriteFile(tmp, png, 0o640) != nil || os.Rename(tmp, full) != nil {
+			return nil
+		}
+		return &livePath
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(15 * time.Minute)
+	}
+	req, err := h.s.q.CreateGovHumanRequest(ctx, store.CreateGovHumanRequestParams{
+		SubmissionID: h.sub.ID, CompanyID: h.sub.CompanyID, Name: name, Prompt: prompt, ScreenshotPath: writeLive(), ExpiresAt: deadline, Kind: "action",
+	})
+	if err != nil {
+		return err
+	}
+	_ = h.s.q.SetGovSubmissionStatus(ctx, store.SetGovSubmissionStatusParams{ID: h.sub.ID, Status: "needs_human"})
+	h.s.event(ctx, h.sub.ID, "human_request", prompt, map[string]any{"request_id": req.ID, "name": name}, nil)
+	h.ping(prompt)
+	finish := func() {
+		_ = h.s.q.CloseGovHumanRequest(context.Background(), req.ID)
+		_ = h.s.q.SetGovSubmissionStatus(context.Background(), store.SetGovSubmissionStatusParams{ID: h.sub.ID, Status: "running"})
+	}
+	t := time.NewTicker(h.s.HumanPoll)
+	defer t.Stop()
+	for {
+		if done() {
+			finish()
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			_ = h.s.q.ExpireGovHumanRequest(context.Background(), req.ID)
+			return fmt.Errorf("nobody completed %q in time", name)
+		case <-t.C:
+		}
+		if cur, err := h.s.q.GetGovSubmissionByID(ctx, h.sub.ID); err == nil && cur.Status == "cancelled" {
+			_ = h.s.q.ExpireGovHumanRequest(context.Background(), req.ID)
+			return errors.New("submission was cancelled")
+		}
+		if ans, err := h.s.q.GetGovHumanAnswer(ctx, req.ID); err == nil && ans != nil {
+			finish() // the person pressed Done; the runner checks the page next
+			return nil
+		}
+		if p := writeLive(); p != nil {
+			_ = h.s.q.SetGovHumanScreenshot(ctx, store.SetGovHumanScreenshotParams{ID: req.ID, ScreenshotPath: p})
+		}
+	}
+}
+
+func safeName(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
+			return r
+		}
+		return '-'
+	}, strings.ToLower(name))
+}
+
 func (h *dbHooks) AskHuman(ctx context.Context, name, prompt string, png []byte) (string, error) {
 	if h.s.enc == nil {
 		return "", errors.New("INTEGRATION_ENCRYPTION_KEY is not configured")
@@ -404,14 +500,19 @@ func (h *dbHooks) AskHuman(ctx context.Context, name, prompt string, png []byte)
 	if !ok {
 		deadline = time.Now().Add(15 * time.Minute)
 	}
+	kind := "input"
+	if name == "confirm_submit" {
+		kind = "confirm"
+	}
 	req, err := h.s.q.CreateGovHumanRequest(ctx, store.CreateGovHumanRequestParams{
-		SubmissionID: h.sub.ID, CompanyID: h.sub.CompanyID, Name: name, Prompt: prompt, ScreenshotPath: shot, ExpiresAt: deadline,
+		SubmissionID: h.sub.ID, CompanyID: h.sub.CompanyID, Name: name, Prompt: prompt, ScreenshotPath: shot, ExpiresAt: deadline, Kind: kind,
 	})
 	if err != nil {
 		return "", err
 	}
 	_ = h.s.q.SetGovSubmissionStatus(ctx, store.SetGovSubmissionStatusParams{ID: h.sub.ID, Status: "needs_human"})
 	h.s.event(ctx, h.sub.ID, "human_request", prompt, map[string]any{"request_id": req.ID, "name": name}, nil)
+	h.ping(prompt)
 
 	t := time.NewTicker(h.s.HumanPoll)
 	defer t.Stop()

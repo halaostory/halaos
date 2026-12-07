@@ -85,3 +85,8 @@ UPDATE final_pay SET
     released_at = CASE WHEN $3::varchar = 'released' THEN NOW() ELSE released_at END
 WHERE id = $1 AND company_id = $2
 RETURNING *;
+
+-- name: InsertHolidayIfMissing :execrows
+INSERT INTO holidays (company_id, name, holiday_date, holiday_type, year, is_nationwide)
+VALUES ($1, $2, $3, 'regular', $4, true)
+ON CONFLICT (company_id, holiday_date) DO NOTHING;

@@ -116,11 +116,13 @@ INSERT INTO payroll_items (
     late_deduction, undertime_deduction, holiday_pay, night_diff, bonus_pay,
     federal_tax, social_security_ee, social_security_er,
     medicare_ee, medicare_er, additional_medicare,
-    state_tax, state_disability, futa, sui, pretax_deductions
+    state_tax, state_disability, futa, sui, pretax_deductions,
+    cpf_ow, cpf_aw, cpf_ee, cpf_er, sdl, shg
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
     $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
-    $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35
+    $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35,
+    $36, $37, $38, $39, $40, $41
 ) RETURNING *;
 
 -- name: ListPayrollItems :many
@@ -253,3 +255,27 @@ WHERE r.company_id = @company_id AND r.status IN ('completed', 'ready_for_approv
   AND c.pay_date < (SELECT c2.pay_date FROM payroll_runs r2 JOIN payroll_cycles c2 ON c2.id = r2.cycle_id WHERE r2.id = @run_id AND r2.company_id = @company_id)
   AND pi.employee_id IN (SELECT employee_id FROM payroll_items WHERE run_id = @run_id)
 ORDER BY pi.employee_id, c.pay_date DESC, r.id DESC;
+
+-- name: GetSGCPFToDate :one
+-- CPF already counted for an employee this calendar year (before this cycle),
+-- and within the same month (for runs more often than monthly). Uses the
+-- latest run of each other cycle.
+SELECT
+    COALESCE(SUM(pi.cpf_ow), 0)::numeric AS ytd_ow,
+    COALESCE(SUM(pi.cpf_aw), 0)::numeric AS ytd_aw,
+    COALESCE(SUM(pi.cpf_ow) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', sqlc.arg(period_end)::date)), 0)::numeric AS mtd_ow,
+    COALESCE(SUM(pi.cpf_aw) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', sqlc.arg(period_end)::date)), 0)::numeric AS mtd_aw,
+    COALESCE(SUM(pi.cpf_ee) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', sqlc.arg(period_end)::date)), 0)::numeric AS mtd_cpf_ee,
+    COALESCE(SUM(pi.cpf_ee + pi.cpf_er) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', sqlc.arg(period_end)::date)), 0)::numeric AS mtd_cpf_total,
+    COALESCE(SUM(pi.sdl) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', sqlc.arg(period_end)::date)), 0)::numeric AS mtd_sdl,
+    COALESCE(SUM(pi.shg) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', sqlc.arg(period_end)::date)), 0)::numeric AS mtd_shg,
+    COALESCE(SUM(pi.gross_pay - pi.bonus_pay) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', sqlc.arg(period_end)::date)), 0)::numeric AS mtd_raw_ow,
+    COALESCE(SUM(pi.bonus_pay) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', sqlc.arg(period_end)::date)), 0)::numeric AS mtd_raw_aw
+FROM payroll_items pi
+JOIN payroll_runs pr ON pr.id = pi.run_id
+JOIN payroll_cycles pc ON pc.id = pr.cycle_id
+WHERE pi.employee_id = sqlc.arg(employee_id)
+  AND pc.id <> sqlc.arg(cycle_id)
+  AND pr.status IN ('completed', 'ready_for_approval')
+  AND pc.period_end < sqlc.arg(period_end)::date
+  AND date_part('year', pc.period_end) = date_part('year', sqlc.arg(period_end)::date);

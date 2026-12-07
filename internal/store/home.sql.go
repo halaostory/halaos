@@ -382,6 +382,30 @@ func (q *Queries) HomeRegistrationNumbers(ctx context.Context, companyID int64) 
 	return items, nil
 }
 
+const homeSGIDCoverage = `-- name: HomeSGIDCoverage :one
+SELECT
+    COUNT(*)::int AS total,
+    COUNT(*) FILTER (WHERE COALESCE(ep.nric_fin, '') <> '')::int AS nric,
+    COUNT(*) FILTER (WHERE COALESCE(ep.nric_fin, '') <> '' AND ep.sg_residency IS NOT NULL)::int AS cpf_ready
+FROM employees e
+LEFT JOIN employee_profiles ep ON ep.employee_id = e.id
+WHERE e.company_id = $1 AND e.status IN ('active', 'probationary')
+`
+
+type HomeSGIDCoverageRow struct {
+	Total    int32 `json:"total"`
+	Nric     int32 `json:"nric"`
+	CpfReady int32 `json:"cpf_ready"`
+}
+
+// Singapore: employees with an NRIC/FIN (IRAS) and with residency recorded (CPF).
+func (q *Queries) HomeSGIDCoverage(ctx context.Context, companyID int64) (HomeSGIDCoverageRow, error) {
+	row := q.db.QueryRow(ctx, homeSGIDCoverage, companyID)
+	var i HomeSGIDCoverageRow
+	err := row.Scan(&i.Total, &i.Nric, &i.CpfReady)
+	return i, err
+}
+
 const homeSetupCounts = `-- name: HomeSetupCounts :one
 SELECT
     (SELECT COUNT(*) FROM employees e WHERE e.company_id = $1 AND e.status IN ('active', 'probationary'))::int AS employees,

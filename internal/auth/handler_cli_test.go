@@ -46,6 +46,8 @@ func cliTestCompany() []interface{} {
 		(*string)(nil), // ContactPerson
 		(*string)(nil), // ContactEmail
 		(*string)(nil), // ContactPhone
+		(*string)(nil), // Uen
+		(*string)(nil), // CpfCsn
 	}
 }
 

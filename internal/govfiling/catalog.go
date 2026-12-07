@@ -27,6 +27,9 @@ const (
 	ChannelEmail   Channel = "email"
 	ChannelBrowser Channel = "browser"
 	ChannelManual  Channel = "manual"
+	// ChannelCorppass is an official agency API that needs a person of the
+	// employer to sign in with Corppass for each submission (IRAS AIS-API).
+	ChannelCorppass Channel = "corppass_api"
 )
 
 // FormSpec describes one statutory return the agent knows how to handle.
@@ -207,25 +210,29 @@ var catalog = map[string]FormSpec{
 	"iras_ir8a": {
 		Code: "iras_ir8a", Country: "SGP", Agency: "IRAS", Frequency: "annual",
 		Name:     "IRAS IR8A employment income (Auto-Inclusion Scheme)",
-		Channels: []Channel{ChannelManual, ChannelAPI}, Portal: "iras_ais_api",
-		FileFormat: "AIS API JSON",
+		Channels: []Channel{ChannelCorppass, ChannelManual}, Portal: "iras_ais", PortalURL: "https://mytax.iras.gov.sg",
+		FileFormat: "IR8A data (CSV); AIS-API 2.0 JSON when sent through the API",
 		Steps: []string{
-			"Authorise HalaPeople with CorpPass when prompted (IRAS requires a CorpPass login for each submission).",
-			"HalaPeople submits IR8A records through the IRAS AIS API and stores the acknowledgement.",
-			"Deadline: 1 March (IRAS encourages submission by 10 February).",
+			"Through the IRAS API (when configured): approve, press “Sign in with Corppass”, and HalaPeople sends the records to IRAS and stores the acknowledgement number. Use “Validate with IRAS” first to see IRAS's checks without filing.",
+			"Otherwise:",
+			"Check each employee's NRIC/FIN, salary, bonus, CPF and donations against payroll.",
+			"Log in to myTax Portal with Singpass (Corppass) → Employment Income Records, and key in or upload the records for each employee.",
+			"Submit by 1 March and record the acknowledgement number here. Give each employee their IR8A by 1 March.",
 		},
-		Notes: "Requires an IRAS API subscription (Submission of Employment Income Records, CorpPass).",
+		Notes: "Employers with 5 or more employees (or who received a notice) must submit under the Auto-Inclusion Scheme. Benefits-in-kind (Appendix 8A) and share gains (Appendix 8B) are not generated yet. MBMF deductions are reported as Mosque Building Fund contributions; check the split with Mendaki if needed.",
 	},
 	"cpf_contribution": {
 		Code: "cpf_contribution", Country: "SGP", Agency: "CPF", Frequency: "monthly",
 		Name:     "CPF monthly contribution submission",
-		Channels: []Channel{ChannelManual}, Portal: "cpf_ezpay", PortalURL: "https://www.cpf.gov.sg/employer",
-		FileFormat: "CPF FTP file",
+		Channels: []Channel{ChannelBrowser, ChannelManual}, Portal: "cpf_ezpay", PortalURL: "https://www.cpf.gov.sg/employer",
+		FileFormat: "CPF contribution details (CSV)",
 		Steps: []string{
-			"Log in to CPF EZPay with CorpPass.",
-			"Upload the contribution file, review and submit before the 14th.",
-			"Record the submission reference in HalaPeople.",
+			"Log in to CPF EZPay (employer) with Singpass (Corppass).",
+			"Enter each employee's ordinary and additional wages, CPF, SDL and self-help group amounts from this list, or prepare an FTP file from it.",
+			"Submit and pay by the 14th of the following month, then record the submission number here.",
 		},
+		Notes: "Contributions are due at the end of the month; late payment interest is charged from the 15th. " +
+			"Browser assist: once a company playbook is recorded and verified, the agent opens EZPay, shows the Singpass QR code for a person to scan, enters each employee and stops for confirmation before submitting.",
 	},
 	// ── United States ────────────────────────────────────────────────────
 	"irs_941": {

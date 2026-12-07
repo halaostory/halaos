@@ -47,6 +47,7 @@ type Service struct {
 	mail    *email.Sender
 	runner  *browser.Runner
 	partner *PartnerClient
+	ais     *AISClient
 	now     func() time.Time
 	policy  func(ctx context.Context, companyID int64) string
 	alerts  Notifier
@@ -65,6 +66,7 @@ type Config struct {
 	AI        *AIReviewer                 // optional
 	Mail      *email.Sender               // required for the e-mail channel
 	Runner    *browser.Runner             // required for the browser channel
+	AIS       *AISClient                  // IRAS AIS-API (Corppass) channel; nil = not configured
 }
 
 // NewService builds the filing agent.
@@ -78,7 +80,7 @@ func NewService(q *store.Queries, pool pgxBeginner, logger *slog.Logger, cfg Con
 		r = browser.NewRunner()
 	}
 	return &Service{q: q, pool: pool, logger: logger, enc: cfg.Encryptor, dir: dir,
-		ai: cfg.AI, mail: cfg.Mail, runner: r, partner: NewPartnerClient(), now: time.Now, HumanPoll: 2 * time.Second}
+		ai: cfg.AI, mail: cfg.Mail, runner: r, ais: cfg.AIS, partner: NewPartnerClient(), now: time.Now, HumanPoll: 2 * time.Second}
 }
 
 func (s *Service) event(ctx context.Context, subID int64, kind, msg string, data any, actor *int64) {
@@ -208,6 +210,9 @@ func (s *Service) Prepare(ctx context.Context, companyID int64, userID *int64, i
 		}
 	} else {
 		ch = s.bestChannel(ctx, companyID, spec)
+	}
+	if ch == ChannelCorppass && s.ais == nil {
+		return nil, invalid("the IRAS API is not configured on this server — use the manual channel")
 	}
 
 	var due *time.Time
@@ -391,6 +396,8 @@ func (s *Service) Approve(ctx context.Context, companyID, userID, id int64, dryR
 		msg = "approved for a dry run (will stop before the final submit step)"
 	} else if sub.Channel == string(ChannelManual) {
 		msg = "approved — submit on the portal and record the reference number"
+	} else if sub.Channel == string(ChannelCorppass) {
+		msg = "approved — sign in with Corppass to send it to the agency"
 	}
 	s.event(ctx, id, "status", msg, map[string]any{"dry_run": dryRun}, &userID)
 	out.DryRun = dryRun
@@ -501,6 +508,13 @@ func (s *Service) bestChannel(ctx context.Context, companyID int64, spec FormSpe
 				return c
 			}
 		case ChannelAPI, ChannelBrowser:
+			if c == ChannelBrowser {
+				// A playbook whose login is done by a person (Singpass QR)
+				// needs no stored credentials.
+				if pb, err := loadPlaybook(ctx, s.q, companyID, spec.Code); err == nil && pb != nil && !pb.Playbook.UsesCredentials() && !pb.recordingPending() {
+					return c
+				}
+			}
 			acc, err := s.q.FindGovPortalAccount(ctx, store.FindGovPortalAccountParams{CompanyID: companyID, Agency: spec.Agency, Portal: spec.Portal})
 			if err != nil || acc.CredentialsEnc == "" {
 				continue
@@ -509,6 +523,10 @@ func (s *Service) bestChannel(ctx context.Context, companyID int64, spec FormSpe
 				return c
 			}
 			if pb, err := loadPlaybook(ctx, s.q, companyID, spec.Code); err == nil && pb != nil {
+				return c
+			}
+		case ChannelCorppass:
+			if s.ais != nil {
 				return c
 			}
 		case ChannelManual:

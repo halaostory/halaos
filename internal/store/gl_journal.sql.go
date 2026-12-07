@@ -35,7 +35,11 @@ SELECT r.id, r.cycle_id, c.name AS cycle_name, c.pay_date, c.period_start, c.per
        COALESCE(SUM(pi.philhealth_ee), 0)::float8 AS philhealth_ee,
        COALESCE(SUM(pi.philhealth_er), 0)::float8 AS philhealth_er,
        COALESCE(SUM(pi.pagibig_ee), 0)::float8 AS pagibig_ee,
-       COALESCE(SUM(pi.pagibig_er), 0)::float8 AS pagibig_er
+       COALESCE(SUM(pi.pagibig_er), 0)::float8 AS pagibig_er,
+       COALESCE(SUM(pi.cpf_ee), 0)::float8 AS cpf_ee,
+       COALESCE(SUM(pi.cpf_er), 0)::float8 AS cpf_er,
+       COALESCE(SUM(pi.sdl), 0)::float8 AS sdl,
+       COALESCE(SUM(pi.shg), 0)::float8 AS shg
 FROM payroll_runs r
 JOIN payroll_cycles c ON c.id = r.cycle_id
 LEFT JOIN payroll_items pi ON pi.run_id = r.id
@@ -67,6 +71,10 @@ type GetPayrollRunJournalTotalsRow struct {
 	PhilhealthEr   float64   `json:"philhealth_er"`
 	PagibigEe      float64   `json:"pagibig_ee"`
 	PagibigEr      float64   `json:"pagibig_er"`
+	CpfEe          float64   `json:"cpf_ee"`
+	CpfEr          float64   `json:"cpf_er"`
+	Sdl            float64   `json:"sdl"`
+	Shg            float64   `json:"shg"`
 }
 
 func (q *Queries) GetPayrollRunJournalTotals(ctx context.Context, arg GetPayrollRunJournalTotalsParams) (GetPayrollRunJournalTotalsRow, error) {
@@ -91,6 +99,10 @@ func (q *Queries) GetPayrollRunJournalTotals(ctx context.Context, arg GetPayroll
 		&i.PhilhealthEr,
 		&i.PagibigEe,
 		&i.PagibigEr,
+		&i.CpfEe,
+		&i.CpfEr,
+		&i.Sdl,
+		&i.Shg,
 	)
 	return i, err
 }

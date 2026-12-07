@@ -131,6 +131,7 @@ func companyIDs(c store.Company) map[string]string {
 	return map[string]string{
 		"tin": v(c.Tin), "bir_rdo": v(c.BirRdo), "sss_er_no": v(c.SssErNo),
 		"philhealth_er_no": v(c.PhilhealthErNo), "pagibig_er_no": v(c.PagibigErNo),
+		"uen": v(c.Uen), "cpf_csn": v(c.CpfCsn),
 	}
 }
 
@@ -250,6 +251,10 @@ func BuildDataset(ctx context.Context, q *store.Queries, companyID int64, spec F
 	case "sss_r1a", "philhealth_er2", "pagibig_registration", "bir_1902":
 		ds.Period = fmt.Sprintf("%04d-%02d", p.Year, p.Month)
 		if err := buildRegistration(ctx, q, companyID, spec, p, ds); err != nil {
+			return nil, err
+		}
+	case "cpf_contribution", "iras_ir8a":
+		if err := buildSG(ctx, q, companyID, spec, p, ds); err != nil {
 			return nil, err
 		}
 	case "mock_return":

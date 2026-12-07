@@ -86,6 +86,7 @@ import (
 	"github.com/halaostory/halaos/internal/report"
 	"github.com/halaostory/halaos/internal/routines"
 	"github.com/halaostory/halaos/internal/selfonboard"
+	"github.com/halaostory/halaos/internal/sggov"
 	"github.com/halaostory/halaos/internal/selfservice"
 	"github.com/halaostory/halaos/internal/store"
 	"github.com/halaostory/halaos/internal/training"
@@ -439,6 +440,8 @@ func (a *App) setupRoutes() {
 	govSvc := govfiling.NewService(a.Queries, a.Pool, a.Logger, govfiling.ServiceConfigFromEnv(a.Cfg.Integration.EncryptionKey, aiProvider, a.Email, a.Logger))
 	govHandler := govfiling.NewHandler(govSvc, a.Queries, a.Logger)
 	govHandler.RegisterRoutes(a.mod(edition.ModCompliance, protected))
+	govHandler.SetAppURL(a.Cfg.Resend.BaseURL)
+	govHandler.RegisterPublic(a.mod(edition.ModCompliance, api), a.Limiter.LoginMiddleware())
 
 	// Agent routines (New hire, Offboarding, Pre-payroll check, Filing autopilot)
 	routineEngine := &routines.Engine{
@@ -491,6 +494,13 @@ func (a *App) setupRoutes() {
 	selfOnboardHandler.RegisterRoutes(a.mod(edition.ModESign, protected))
 	selfOnboardHandler.RegisterPublic(a.mod(edition.ModESign, api), a.Limiter.APIMiddleware(), a.Limiter.LoginMiddleware())
 	lifecycleHandler.Service().SetOnboarding(selfOnboardHandler.Service())
+	// Singpass Myinfo (v5): publish the operator's JWKS so it can be registered
+	// on the Singpass Developer Portal while the app is being approved.
+	if keys, err := sggov.SingpassKeysFromEnv(); err != nil {
+		a.Logger.Warn("singpass keys not loaded", "error", err)
+	} else {
+		sggov.RegisterSingpassJWKS(api, keys)
+	}
 	if aiProvider != nil {
 		lifecycleHandler.SetAI(aiProvider)
 	}

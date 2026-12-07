@@ -583,3 +583,119 @@ func (q *Queries) ListSSSTable(ctx context.Context, effectiveFrom time.Time) ([]
 	}
 	return items, nil
 }
+
+const sGPayrollTotalsForPeriod = `-- name: SGPayrollTotalsForPeriod :many
+SELECT pi.employee_id,
+       e.employee_no, e.first_name, e.last_name,
+       e.birth_date, e.hire_date, COALESCE(e.gender, '')::text AS gender,
+       COALESCE(e.nationality, '')::text AS nationality,
+       COALESCE(ep.nric_fin, '')::text AS nric_fin,
+       COALESCE(ep.sg_residency, '')::text AS sg_residency,
+       COALESCE(ep.sg_shg, '')::text AS sg_shg,
+       e.separation_date,
+       COALESCE(pos.title, '')::text AS designation,
+       COALESCE(ep.address_line1, '')::text AS address_line1,
+       COALESCE(ep.address_line2, '')::text AS address_line2,
+       COALESCE(ep.zip_code, '')::text AS postal_code,
+       SUM(pi.gross_pay - pi.bonus_pay)::numeric AS ordinary_wages,
+       SUM(pi.bonus_pay)::numeric AS additional_wages,
+       SUM(pi.cpf_ow)::numeric AS cpf_ow,
+       SUM(pi.cpf_aw)::numeric AS cpf_aw,
+       SUM(pi.cpf_ee)::numeric AS cpf_ee,
+       SUM(pi.cpf_er)::numeric AS cpf_er,
+       SUM(pi.sdl)::numeric AS sdl,
+       SUM(pi.shg)::numeric AS shg
+FROM payroll_items pi
+JOIN payroll_runs pr ON pr.id = pi.run_id
+JOIN payroll_cycles pc ON pc.id = pr.cycle_id
+JOIN employees e ON e.id = pi.employee_id
+LEFT JOIN employee_profiles ep ON ep.employee_id = e.id
+LEFT JOIN positions pos ON pos.id = e.position_id
+WHERE pc.company_id = $1
+  AND pc.period_end BETWEEN $2 AND $3
+  AND pr.status IN ('completed', 'ready_for_approval')
+GROUP BY pi.employee_id, e.employee_no, e.first_name, e.last_name, e.birth_date, e.hire_date, e.gender, e.nationality,
+         ep.nric_fin, ep.sg_residency, ep.sg_shg, e.separation_date, pos.title,
+         ep.address_line1, ep.address_line2, ep.zip_code
+ORDER BY e.last_name, e.first_name
+`
+
+type SGPayrollTotalsForPeriodParams struct {
+	CompanyID   int64     `json:"company_id"`
+	PeriodEnd   time.Time `json:"period_end"`
+	PeriodEnd_2 time.Time `json:"period_end_2"`
+}
+
+type SGPayrollTotalsForPeriodRow struct {
+	EmployeeID      int64          `json:"employee_id"`
+	EmployeeNo      string         `json:"employee_no"`
+	FirstName       string         `json:"first_name"`
+	LastName        string         `json:"last_name"`
+	BirthDate       pgtype.Date    `json:"birth_date"`
+	HireDate        time.Time      `json:"hire_date"`
+	Gender          string         `json:"gender"`
+	Nationality     string         `json:"nationality"`
+	NricFin         string         `json:"nric_fin"`
+	SgResidency     string         `json:"sg_residency"`
+	SgShg           string         `json:"sg_shg"`
+	SeparationDate  pgtype.Date    `json:"separation_date"`
+	Designation     string         `json:"designation"`
+	AddressLine1    string         `json:"address_line1"`
+	AddressLine2    string         `json:"address_line2"`
+	PostalCode      string         `json:"postal_code"`
+	OrdinaryWages   pgtype.Numeric `json:"ordinary_wages"`
+	AdditionalWages pgtype.Numeric `json:"additional_wages"`
+	CpfOw           pgtype.Numeric `json:"cpf_ow"`
+	CpfAw           pgtype.Numeric `json:"cpf_aw"`
+	CpfEe           pgtype.Numeric `json:"cpf_ee"`
+	CpfEr           pgtype.Numeric `json:"cpf_er"`
+	Sdl             pgtype.Numeric `json:"sdl"`
+	Shg             pgtype.Numeric `json:"shg"`
+}
+
+// Singapore: per-employee wages and contributions for payroll whose period
+// ends within [$2, $3] (latest run of each cycle only).
+func (q *Queries) SGPayrollTotalsForPeriod(ctx context.Context, arg SGPayrollTotalsForPeriodParams) ([]SGPayrollTotalsForPeriodRow, error) {
+	rows, err := q.db.Query(ctx, sGPayrollTotalsForPeriod, arg.CompanyID, arg.PeriodEnd, arg.PeriodEnd_2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SGPayrollTotalsForPeriodRow{}
+	for rows.Next() {
+		var i SGPayrollTotalsForPeriodRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.EmployeeNo,
+			&i.FirstName,
+			&i.LastName,
+			&i.BirthDate,
+			&i.HireDate,
+			&i.Gender,
+			&i.Nationality,
+			&i.NricFin,
+			&i.SgResidency,
+			&i.SgShg,
+			&i.SeparationDate,
+			&i.Designation,
+			&i.AddressLine1,
+			&i.AddressLine2,
+			&i.PostalCode,
+			&i.OrdinaryWages,
+			&i.AdditionalWages,
+			&i.CpfOw,
+			&i.CpfAw,
+			&i.CpfEe,
+			&i.CpfEr,
+			&i.Sdl,
+			&i.Shg,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

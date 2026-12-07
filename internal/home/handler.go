@@ -84,6 +84,8 @@ type Response struct {
 	Registrations *Registrations                 `json:"registrations,omitempty"`
 	AgentRuns     []store.AgentRoutineRun        `json:"agent_runs"`
 	Setup         []SetupStep                    `json:"setup,omitempty"`
+	// WorkPasses are Singapore work passes expiring within 90 days (or expired).
+	WorkPasses []store.ListExpiringSGWorkPassesRow `json:"work_passes,omitempty"`
 }
 
 // Get handles GET /home.
@@ -137,6 +139,11 @@ func (h *Handler) Get(c *gin.Context) {
 			out.Overdue = int(n)
 		}
 		out.Registrations = h.registrations(ctx, comp)
+		if comp.Country == "SGP" {
+			if rows, err := h.q.ListExpiringSGWorkPasses(ctx, store.ListExpiringSGWorkPassesParams{CompanyID: companyID, WithinDays: 90}); err == nil {
+				out.WorkPasses = rows
+			}
+		}
 	}
 	if isAdmin && h.module("payroll") {
 		out.Setup = h.setup(ctx, comp)
@@ -173,6 +180,23 @@ func (h *Handler) registrations(ctx context.Context, comp store.Company) *Regist
 			{"SSS", "SSS", comp.SssErNo, cov.Sss},
 			{"PHILHEALTH", "PhilHealth", comp.PhilhealthErNo, cov.Philhealth},
 			{"PAGIBIG", "Pag-IBIG", comp.PagibigErNo, cov.Pagibig},
+		} {
+			ag := Agency{Code: a.code, Name: a.name, Registered: int(a.covered), Employees: int(cov.Total), Link: "/gov-filings"}
+			if a.no != nil {
+				ag.EmployerNo = strings.TrimSpace(*a.no)
+			}
+			ag.Status, ag.Detail = agencyStatus(ag, open[a.code])
+			reg.Agencies = append(reg.Agencies, ag)
+		}
+	case "SGP":
+		cov, _ := h.q.HomeSGIDCoverage(ctx, comp.ID)
+		for _, a := range []struct {
+			code, name string
+			no         *string
+			covered    int32
+		}{
+			{"IRAS", "IRAS", comp.Uen, cov.Nric},
+			{"CPF", "CPF Board", comp.CpfCsn, cov.CpfReady},
 		} {
 			ag := Agency{Code: a.code, Name: a.name, Registered: int(a.covered), Employees: int(cov.Total), Link: "/gov-filings"}
 			if a.no != nil {
@@ -249,7 +273,10 @@ func (h *Handler) setup(ctx context.Context, comp store.Company) []SetupStep {
 		return nil
 	}
 	steps := []SetupStep{
-		{Key: "company", Done: filled(comp.LegalName) && filled(comp.Tin) && (comp.Country != "PHL" || filled(comp.BirRdo)), Link: "/settings"},
+		{Key: "company", Done: filled(comp.LegalName) && (filled(comp.Tin) || comp.Country == "SGP") && (comp.Country != "PHL" || filled(comp.BirRdo)) && (comp.Country != "SGP" || filled(comp.Uen)), Link: "/settings"},
+	}
+	if comp.Country == "SGP" {
+		steps = append(steps, SetupStep{Key: "agencies_sg", Done: filled(comp.CpfCsn), Link: "/settings"})
 	}
 	if comp.Country == "PHL" {
 		steps = append(steps, SetupStep{Key: "agencies", Done: filled(comp.SssErNo) && filled(comp.PhilhealthErNo) && filled(comp.PagibigErNo), Link: "/settings"})
@@ -267,6 +294,12 @@ func (h *Handler) setup(ctx context.Context, comp store.Company) []SetupStep {
 				missing = max(missing, int(cov.Total-n))
 			}
 			steps = append(steps, SetupStep{Key: "gov_ids", Done: cov.Total > 0 && missing == 0, Detail: strconv.Itoa(missing), Link: "/employees"})
+		}
+	}
+	if comp.Country == "SGP" {
+		if cov, err := h.q.HomeSGIDCoverage(ctx, comp.ID); err == nil {
+			missing := int(cov.Total - cov.CpfReady)
+			steps = append(steps, SetupStep{Key: "gov_ids_sg", Done: cov.Total > 0 && missing == 0, Detail: strconv.Itoa(missing), Link: "/employees"})
 		}
 	}
 	steps = append(steps,

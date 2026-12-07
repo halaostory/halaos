@@ -16,7 +16,7 @@ import (
 const answerGovHumanRequest = `-- name: AnswerGovHumanRequest :one
 UPDATE gov_human_requests SET status = 'answered', answer_enc = $3, answered_by = $4, answered_at = NOW()
 WHERE id = $1 AND company_id = $2 AND status = 'open' AND expires_at > NOW()
-RETURNING id, submission_id, company_id, name, prompt, screenshot_path, answer_enc, status, answered_by, answered_at, expires_at, created_at
+RETURNING id, submission_id, company_id, name, prompt, screenshot_path, answer_enc, status, answered_by, answered_at, expires_at, created_at, kind
 `
 
 type AnswerGovHumanRequestParams struct {
@@ -47,6 +47,7 @@ func (q *Queries) AnswerGovHumanRequest(ctx context.Context, arg AnswerGovHumanR
 		&i.AnsweredAt,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -231,6 +232,17 @@ func (q *Queries) ClaimApprovedGovSubmissions(ctx context.Context, limit int32) 
 	return items, nil
 }
 
+const closeGovHumanRequest = `-- name: CloseGovHumanRequest :exec
+UPDATE gov_human_requests SET status = 'consumed', answer_enc = NULL WHERE id = $1 AND status IN ('open', 'answered')
+`
+
+// The run continued without needing the answer (e.g. the page reached the
+// logged-in state after the QR scan).
+func (q *Queries) CloseGovHumanRequest(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, closeGovHumanRequest, id)
+	return err
+}
+
 const consumeGovHumanRequest = `-- name: ConsumeGovHumanRequest :one
 UPDATE gov_human_requests SET status = 'consumed', answer_enc = NULL
 WHERE id = $1 AND status = 'answered'
@@ -247,6 +259,30 @@ func (q *Queries) ConsumeGovHumanRequest(ctx context.Context, id int64) (Consume
 	row := q.db.QueryRow(ctx, consumeGovHumanRequest, id)
 	var i ConsumeGovHumanRequestRow
 	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
+const consumeGovOAuthState = `-- name: ConsumeGovOAuthState :one
+UPDATE gov_oauth_states SET used_at = NOW()
+WHERE state_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+RETURNING state_hash, company_id, submission_id, user_id, code_verifier, params, expires_at, used_at, created_at
+`
+
+// Single use: the row is marked used in the same statement that reads it.
+func (q *Queries) ConsumeGovOAuthState(ctx context.Context, stateHash string) (GovOauthState, error) {
+	row := q.db.QueryRow(ctx, consumeGovOAuthState, stateHash)
+	var i GovOauthState
+	err := row.Scan(
+		&i.StateHash,
+		&i.CompanyID,
+		&i.SubmissionID,
+		&i.UserID,
+		&i.CodeVerifier,
+		&i.Params,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.CreatedAt,
+	)
 	return i, err
 }
 
@@ -281,9 +317,9 @@ func (q *Queries) CountGovSubmissionsByStatus(ctx context.Context, companyID int
 }
 
 const createGovHumanRequest = `-- name: CreateGovHumanRequest :one
-INSERT INTO gov_human_requests (submission_id, company_id, name, prompt, screenshot_path, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, submission_id, company_id, name, prompt, screenshot_path, answer_enc, status, answered_by, answered_at, expires_at, created_at
+INSERT INTO gov_human_requests (submission_id, company_id, name, prompt, screenshot_path, expires_at, kind)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, submission_id, company_id, name, prompt, screenshot_path, answer_enc, status, answered_by, answered_at, expires_at, created_at, kind
 `
 
 type CreateGovHumanRequestParams struct {
@@ -293,6 +329,7 @@ type CreateGovHumanRequestParams struct {
 	Prompt         string    `json:"prompt"`
 	ScreenshotPath *string   `json:"screenshot_path"`
 	ExpiresAt      time.Time `json:"expires_at"`
+	Kind           string    `json:"kind"`
 }
 
 func (q *Queries) CreateGovHumanRequest(ctx context.Context, arg CreateGovHumanRequestParams) (GovHumanRequest, error) {
@@ -303,6 +340,7 @@ func (q *Queries) CreateGovHumanRequest(ctx context.Context, arg CreateGovHumanR
 		arg.Prompt,
 		arg.ScreenshotPath,
 		arg.ExpiresAt,
+		arg.Kind,
 	)
 	var i GovHumanRequest
 	err := row.Scan(
@@ -318,8 +356,37 @@ func (q *Queries) CreateGovHumanRequest(ctx context.Context, arg CreateGovHumanR
 		&i.AnsweredAt,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.Kind,
 	)
 	return i, err
+}
+
+const createGovOAuthState = `-- name: CreateGovOAuthState :exec
+INSERT INTO gov_oauth_states (state_hash, company_id, submission_id, user_id, code_verifier, params, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type CreateGovOAuthStateParams struct {
+	StateHash    string          `json:"state_hash"`
+	CompanyID    int64           `json:"company_id"`
+	SubmissionID int64           `json:"submission_id"`
+	UserID       int64           `json:"user_id"`
+	CodeVerifier string          `json:"code_verifier"`
+	Params       json.RawMessage `json:"params"`
+	ExpiresAt    time.Time       `json:"expires_at"`
+}
+
+func (q *Queries) CreateGovOAuthState(ctx context.Context, arg CreateGovOAuthStateParams) error {
+	_, err := q.db.Exec(ctx, createGovOAuthState,
+		arg.StateHash,
+		arg.CompanyID,
+		arg.SubmissionID,
+		arg.UserID,
+		arg.CodeVerifier,
+		arg.Params,
+		arg.ExpiresAt,
+	)
+	return err
 }
 
 const createGovSubmission = `-- name: CreateGovSubmission :one
@@ -487,7 +554,7 @@ func (q *Queries) GetGovHumanAnswer(ctx context.Context, id int64) (*string, err
 }
 
 const getGovHumanRequest = `-- name: GetGovHumanRequest :one
-SELECT id, submission_id, company_id, name, prompt, screenshot_path, answer_enc, status, answered_by, answered_at, expires_at, created_at FROM gov_human_requests WHERE id = $1
+SELECT id, submission_id, company_id, name, prompt, screenshot_path, answer_enc, status, answered_by, answered_at, expires_at, created_at, kind FROM gov_human_requests WHERE id = $1
 `
 
 func (q *Queries) GetGovHumanRequest(ctx context.Context, id int64) (GovHumanRequest, error) {
@@ -506,6 +573,7 @@ func (q *Queries) GetGovHumanRequest(ctx context.Context, id int64) (GovHumanReq
 		&i.AnsweredAt,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -1087,7 +1155,7 @@ func (q *Queries) ListNewHiresForRegistration(ctx context.Context, arg ListNewHi
 }
 
 const listOpenGovHumanRequests = `-- name: ListOpenGovHumanRequests :many
-SELECT r.id, r.submission_id, r.name, r.prompt, r.screenshot_path, r.expires_at, r.created_at,
+SELECT r.id, r.submission_id, r.name, r.prompt, r.kind, r.screenshot_path, r.expires_at, r.created_at,
        s.agency, s.form_code, s.period
 FROM gov_human_requests r JOIN gov_submissions s ON s.id = r.submission_id
 WHERE r.company_id = $1 AND r.status = 'open' AND r.expires_at > NOW()
@@ -1100,6 +1168,7 @@ type ListOpenGovHumanRequestsRow struct {
 	SubmissionID   int64     `json:"submission_id"`
 	Name           string    `json:"name"`
 	Prompt         string    `json:"prompt"`
+	Kind           string    `json:"kind"`
 	ScreenshotPath *string   `json:"screenshot_path"`
 	ExpiresAt      time.Time `json:"expires_at"`
 	CreatedAt      time.Time `json:"created_at"`
@@ -1122,6 +1191,7 @@ func (q *Queries) ListOpenGovHumanRequests(ctx context.Context, companyID int64)
 			&i.SubmissionID,
 			&i.Name,
 			&i.Prompt,
+			&i.Kind,
 			&i.ScreenshotPath,
 			&i.ExpiresAt,
 			&i.CreatedAt,
@@ -1269,6 +1339,15 @@ func (q *Queries) MarkTaxFilingFiled(ctx context.Context, arg MarkTaxFilingFiled
 	return err
 }
 
+const purgeGovOAuthStates = `-- name: PurgeGovOAuthStates :exec
+DELETE FROM gov_oauth_states WHERE expires_at < NOW() - INTERVAL '1 day'
+`
+
+func (q *Queries) PurgeGovOAuthStates(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, purgeGovOAuthStates)
+	return err
+}
+
 const recoverStuckGovSubmissions = `-- name: RecoverStuckGovSubmissions :exec
 UPDATE gov_submissions SET status = 'failed', error_message = 'interrupted: worker stopped during submission; verify on the portal before retrying', updated_at = NOW()
 WHERE status IN ('running', 'needs_human') AND updated_at < NOW() - INTERVAL '45 minutes'
@@ -1277,6 +1356,20 @@ WHERE status IN ('running', 'needs_human') AND updated_at < NOW() - INTERVAL '45
 // A worker crash mid-run leaves rows in running/needs_human; fail them so a human can retry.
 func (q *Queries) RecoverStuckGovSubmissions(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, recoverStuckGovSubmissions)
+	return err
+}
+
+const setGovHumanScreenshot = `-- name: SetGovHumanScreenshot :exec
+UPDATE gov_human_requests SET screenshot_path = $2 WHERE id = $1 AND status = 'open'
+`
+
+type SetGovHumanScreenshotParams struct {
+	ID             int64   `json:"id"`
+	ScreenshotPath *string `json:"screenshot_path"`
+}
+
+func (q *Queries) SetGovHumanScreenshot(ctx context.Context, arg SetGovHumanScreenshotParams) error {
+	_, err := q.db.Exec(ctx, setGovHumanScreenshot, arg.ID, arg.ScreenshotPath)
 	return err
 }
 

@@ -54,6 +54,8 @@ func seedCountryDefaults(ctx context.Context, q *store.Queries, companyID int64,
 			return err
 		}
 		return seedLKADefaults(ctx, q, companyID)
+	case "SGP":
+		return seedSGPDefaults(ctx, q, companyID)
 	case "USA":
 		if err := seedUSALoanTypes(ctx, q, companyID); err != nil {
 			return err

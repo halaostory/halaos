@@ -113,15 +113,23 @@ VALUES ($1, $2, $3, $4, $5);
 SELECT * FROM gov_submission_events WHERE submission_id = $1 ORDER BY id;
 
 -- name: CreateGovHumanRequest :one
-INSERT INTO gov_human_requests (submission_id, company_id, name, prompt, screenshot_path, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO gov_human_requests (submission_id, company_id, name, prompt, screenshot_path, expires_at, kind)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
+
+-- name: SetGovHumanScreenshot :exec
+UPDATE gov_human_requests SET screenshot_path = $2 WHERE id = $1 AND status = 'open';
+
+-- name: CloseGovHumanRequest :exec
+-- The run continued without needing the answer (e.g. the page reached the
+-- logged-in state after the QR scan).
+UPDATE gov_human_requests SET status = 'consumed', answer_enc = NULL WHERE id = $1 AND status IN ('open', 'answered');
 
 -- name: GetGovHumanRequest :one
 SELECT * FROM gov_human_requests WHERE id = $1;
 
 -- name: ListOpenGovHumanRequests :many
-SELECT r.id, r.submission_id, r.name, r.prompt, r.screenshot_path, r.expires_at, r.created_at,
+SELECT r.id, r.submission_id, r.name, r.prompt, r.kind, r.screenshot_path, r.expires_at, r.created_at,
        s.agency, s.form_code, s.period
 FROM gov_human_requests r JOIN gov_submissions s ON s.id = r.submission_id
 WHERE r.company_id = $1 AND r.status = 'open' AND r.expires_at > NOW()
@@ -234,3 +242,16 @@ SELECT id, status, created_at FROM gov_submissions
 WHERE company_id = $1 AND agency = $2 AND form_code = $3 AND period = $4
   AND status NOT IN ('failed', 'cancelled')
 LIMIT 1;
+
+-- name: CreateGovOAuthState :exec
+INSERT INTO gov_oauth_states (state_hash, company_id, submission_id, user_id, code_verifier, params, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: ConsumeGovOAuthState :one
+-- Single use: the row is marked used in the same statement that reads it.
+UPDATE gov_oauth_states SET used_at = NOW()
+WHERE state_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+RETURNING *;
+
+-- name: PurgeGovOAuthStates :exec
+DELETE FROM gov_oauth_states WHERE expires_at < NOW() - INTERVAL '1 day';

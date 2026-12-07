@@ -171,14 +171,16 @@ type AiReminder struct {
 }
 
 type AlertChannel struct {
-	CompanyID       int64       `json:"company_id"`
-	SlackWebhookEnc []byte      `json:"slack_webhook_enc"`
-	SlackHint       string      `json:"slack_hint"`
-	Events          []string    `json:"events"`
-	Enabled         bool        `json:"enabled"`
-	LastDigestOn    pgtype.Date `json:"last_digest_on"`
-	UpdatedBy       *int64      `json:"updated_by"`
-	UpdatedAt       time.Time   `json:"updated_at"`
+	CompanyID    int64       `json:"company_id"`
+	SecretEnc    []byte      `json:"secret_enc"`
+	Hint         string      `json:"hint"`
+	Events       []string    `json:"events"`
+	Enabled      bool        `json:"enabled"`
+	LastDigestOn pgtype.Date `json:"last_digest_on"`
+	UpdatedBy    *int64      `json:"updated_by"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+	Kind         string      `json:"kind"`
+	Target       string      `json:"target"`
 }
 
 type Announcement struct {
@@ -614,6 +616,8 @@ type Company struct {
 	ContactPerson   *string   `json:"contact_person"`
 	ContactEmail    *string   `json:"contact_email"`
 	ContactPhone    *string   `json:"contact_phone"`
+	Uen             *string   `json:"uen"`
+	CpfCsn          *string   `json:"cpf_csn"`
 }
 
 type CompanyDevice struct {
@@ -1085,6 +1089,12 @@ type EmployeeProfile struct {
 	W4OtherIncome           pgtype.Numeric `json:"w4_other_income"`
 	W4Deductions            pgtype.Numeric `json:"w4_deductions"`
 	StateAllowances         *int32         `json:"state_allowances"`
+	NricFin                 *string        `json:"nric_fin"`
+	SgResidency             *string        `json:"sg_residency"`
+	SgPrSince               pgtype.Date    `json:"sg_pr_since"`
+	SgShg                   *string        `json:"sg_shg"`
+	SgPassType              *string        `json:"sg_pass_type"`
+	SgPassExpiry            pgtype.Date    `json:"sg_pass_expiry"`
 }
 
 type EmployeeRiskScore struct {
@@ -1316,6 +1326,7 @@ type GovHumanRequest struct {
 	AnsweredAt     pgtype.Timestamptz `json:"answered_at"`
 	ExpiresAt      time.Time          `json:"expires_at"`
 	CreatedAt      time.Time          `json:"created_at"`
+	Kind           string             `json:"kind"`
 }
 
 type GovNotice struct {
@@ -1346,6 +1357,18 @@ type GovNotice struct {
 	CreatedBy           *int64             `json:"created_by"`
 	CreatedAt           time.Time          `json:"created_at"`
 	UpdatedAt           time.Time          `json:"updated_at"`
+}
+
+type GovOauthState struct {
+	StateHash    string             `json:"state_hash"`
+	CompanyID    int64              `json:"company_id"`
+	SubmissionID int64              `json:"submission_id"`
+	UserID       int64              `json:"user_id"`
+	CodeVerifier string             `json:"code_verifier"`
+	Params       json.RawMessage    `json:"params"`
+	ExpiresAt    time.Time          `json:"expires_at"`
+	UsedAt       pgtype.Timestamptz `json:"used_at"`
+	CreatedAt    time.Time          `json:"created_at"`
 }
 
 type GovPlaybook struct {
@@ -2060,6 +2083,12 @@ type PayrollItem struct {
 	Futa               pgtype.Numeric  `json:"futa"`
 	Sui                pgtype.Numeric  `json:"sui"`
 	PretaxDeductions   pgtype.Numeric  `json:"pretax_deductions"`
+	CpfOw              pgtype.Numeric  `json:"cpf_ow"`
+	CpfAw              pgtype.Numeric  `json:"cpf_aw"`
+	CpfEe              pgtype.Numeric  `json:"cpf_ee"`
+	CpfEr              pgtype.Numeric  `json:"cpf_er"`
+	Sdl                pgtype.Numeric  `json:"sdl"`
+	Shg                pgtype.Numeric  `json:"shg"`
 }
 
 type PayrollRun struct {

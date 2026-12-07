@@ -151,6 +151,7 @@ export const companyAPI = {
   list: () => get("/v1/companies"),
   get: () => get("/v1/company"),
   update: (data: Record<string, unknown>) => put("/v1/company", data),
+  uenLookup: (uen: string) => get("/v1/company/uen-lookup", { uen }),
   getSettings: () => get("/v1/companies/settings"),
   updateSettings: (data: Record<string, unknown>) => put("/v1/companies/settings", data),
   uploadLogo: (formData: FormData) =>
@@ -185,6 +186,8 @@ export const employeeAPI = {
   update: (id: number, data: Record<string, unknown>) =>
     put(`/v1/employees/${id}`, data),
   getProfile: (id: number) => get(`/v1/employees/${id}/profile`),
+  updateSGProfile: (id: number, data: { nric_fin: string; sg_residency: string; sg_pr_since: string | null; sg_shg: string; sg_pass_type?: string; sg_pass_expiry?: string | null }) =>
+    put(`/v1/employees/${id}/sg-profile`, data),
   updateProfile: (id: number, data: Record<string, unknown>) =>
     put(`/v1/employees/${id}/profile`, data),
   listDocuments: (id: number) => get(`/v1/employees/${id}/documents`),
@@ -528,6 +531,7 @@ export const holidayAPI = {
   list: (params?: Record<string, string>) => get("/v1/holidays", params),
   create: (data: Record<string, unknown>) => post("/v1/holidays", data),
   delete: (id: number) => api(`/v1/holidays/${id}`, { method: "DELETE" }),
+  syncOfficial: (year: number) => post(`/v1/holidays/sync-official?year=${year}`),
 };
 
 // 13th Month Pay
@@ -1387,12 +1391,13 @@ export const homeAPI = {
   agencies: () => get("/v1/home/agencies"),
 };
 
-// Slack alerts
+// Team chat alerts (Slack, Teams, Google Chat, Lark, Telegram, LINE)
 export const alertsAPI = {
-  get: () => get("/v1/alerts/slack"),
-  save: (data: { webhook_url?: string; events?: string[]; enabled?: boolean }) => put("/v1/alerts/slack", data),
-  disconnect: () => del("/v1/alerts/slack"),
-  test: () => post("/v1/alerts/slack/test", {}),
+  get: () => get("/v1/alerts/channel"),
+  save: (data: { kind?: string; webhook_url?: string; token?: string; target?: string; events?: string[]; enabled?: boolean }) => put("/v1/alerts/channel", data),
+  disconnect: () => del("/v1/alerts/channel"),
+  test: () => post("/v1/alerts/channel/test", {}),
+  telegramGroups: (token: string) => post("/v1/alerts/channel/telegram/groups", { token }),
 };
 
 // Agent routines (New hire, Offboarding, Pre-payroll check, Filing autopilot)
@@ -1438,6 +1443,9 @@ export const govAPI = {
   approve: (id: number) => post(`/v1/gov/submissions/${id}/approve`),
   dryRun: (id: number) => post(`/v1/gov/submissions/${id}/dry-run`),
   cancel: (id: number) => post(`/v1/gov/submissions/${id}/cancel`),
+  corppass: (id: number, data: { name: string; phone: string; email: string; validate_only: boolean; amendment?: boolean }) =>
+    post(`/v1/gov/submissions/${id}/corppass`, data),
+  aisStatus: () => get("/v1/gov/ais/status"),
   record: (id: number, reference_no: string, note?: string) =>
     post(`/v1/gov/submissions/${id}/record`, { reference_no, note }),
   fileBlob: (id: number) => api(`/v1/gov/submissions/${id}/file`, { responseType: "blob" }),
@@ -1456,6 +1464,7 @@ export const govAPI = {
   humanScreenshotBlob: (id: number) =>
     api(`/v1/gov/human-requests/${id}/screenshot`, { responseType: "blob" }),
   playbooks: () => get("/v1/gov/playbooks"),
+  playbookTemplate: (formCode: string) => get(`/v1/gov/playbook-templates/${formCode}`),
   savePlaybook: (data: Record<string, unknown>) => post("/v1/gov/playbooks", data),
   verifyPlaybook: (id: number, verified: boolean) =>
     post(`/v1/gov/playbooks/${id}/verify`, { verified }),

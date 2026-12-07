@@ -46,6 +46,48 @@ const { formatCurrency } = useCurrency();
 const companyCountry = computed(() => authStore.user?.company_country || "PHL");
 const isPHL = computed(() => companyCountry.value === "PHL");
 const isUSA = computed(() => companyCountry.value === "USA");
+const isSGP = computed(() => companyCountry.value === "SGP");
+
+// Singapore: NRIC/FIN, residency, PR date and self-help group drive CPF and IR8A.
+const showSG = ref(false);
+const sgSaving = ref(false);
+const sgForm = ref({ nric_fin: "", sg_residency: "citizen", sg_pr_since: null as number | null, sg_shg: "none", sg_pass_type: null as string | null, sg_pass_expiry: null as number | null });
+const sgPassOptions = computed(() => ["ep", "spass", "wp", "dp", "ltvp", "pep", "onepass", "other"].map((v) => ({ label: t("sg.pass_" + v), value: v })));
+const sgResidencyOptions = computed(() => ["citizen", "spr", "foreigner"].map((v) => ({ label: t("sg.res_" + v), value: v })));
+const sgSHGOptions = computed(() => ["none", "cdac", "mbmf", "sinda", "ecf"].map((v) => ({ label: t("sg.shg_" + v), value: v })));
+function openSG() {
+  const p = profile.value || {};
+  const since = p.sg_pr_since as string | null;
+  sgForm.value = {
+    nric_fin: (p.nric_fin as string) || "",
+    sg_residency: (p.sg_residency as string) || "citizen",
+    sg_pr_since: since ? new Date(since.slice(0, 10)).getTime() : null,
+    sg_shg: (p.sg_shg as string) || "none",
+    sg_pass_type: (p.sg_pass_type as string) || null,
+    sg_pass_expiry: p.sg_pass_expiry ? new Date(String(p.sg_pass_expiry).slice(0, 10)).getTime() : null,
+  };
+  showSG.value = true;
+}
+async function saveSG() {
+  sgSaving.value = true;
+  try {
+    const f = sgForm.value;
+    await employeeAPI.updateSGProfile(Number(route.params.id), {
+      nric_fin: f.nric_fin, sg_residency: f.sg_residency, sg_shg: f.sg_shg,
+      sg_pr_since: f.sg_residency === "spr" && f.sg_pr_since ? format(new Date(f.sg_pr_since), "yyyy-MM-dd") : null,
+      sg_pass_type: f.sg_residency === "foreigner" ? f.sg_pass_type || "" : "",
+      sg_pass_expiry: f.sg_residency === "foreigner" && f.sg_pass_expiry ? format(new Date(f.sg_pass_expiry), "yyyy-MM-dd") : null,
+    });
+    const res = (await employeeAPI.getProfile(Number(route.params.id))) as { data: Record<string, unknown> };
+    profile.value = res.data || null;
+    showSG.value = false;
+    message.success(t("common.saved"));
+  } catch (e) {
+    message.error((e as { data?: { error?: { message?: string } } }).data?.error?.message || t("common.saveFailed"));
+  } finally {
+    sgSaving.value = false;
+  }
+}
 const employee = ref<Record<string, unknown> | null>(null);
 const profile = ref<Record<string, unknown> | null>(null);
 const salary = ref<Record<string, unknown> | null>(null);
@@ -737,12 +779,25 @@ async function handleAssignSalary() {
         @changed="reloadEmployee"
       />
 
-      <NCard :title="t('employee.govIds')" v-if="profile">
+      <NCard :title="t('employee.govIds')" v-if="profile || (isSGP && authStore.isAdmin)">
+        <template v-if="isSGP && authStore.isAdmin" #header-extra>
+          <NButton size="small" @click="openSG">{{ t("common.edit") }}</NButton>
+        </template>
         <NDescriptions label-placement="left" :column="2" bordered>
-          <NDescriptionsItem :label="isPHL ? t('employee.tin') : t('country.govId.LKA.tin')">{{
-            profile.tin || "-"
+          <template v-if="isSGP">
+            <NDescriptionsItem :label="t('sg.nricFin')">{{ profile?.nric_fin || "-" }}</NDescriptionsItem>
+            <NDescriptionsItem :label="t('sg.residency')">{{
+              profile?.sg_residency ? t("sg.res_" + profile.sg_residency) : "-"
+            }}<span v-if="profile?.sg_residency === 'spr' && profile?.sg_pr_since"> · {{ t("sg.prSince") }} {{ String(profile.sg_pr_since).slice(0, 10) }}</span></NDescriptionsItem>
+            <NDescriptionsItem :label="t('sg.shg')">{{ t("sg.shg_" + ((profile?.sg_shg as string) || "none")) }}</NDescriptionsItem>
+            <NDescriptionsItem v-if="profile?.sg_residency === 'foreigner'" :label="t('sg.workPass')">{{
+              profile?.sg_pass_type ? t("sg.pass_" + profile.sg_pass_type) : "-"
+            }}<span v-if="profile?.sg_pass_expiry"> · {{ t("sg.passExpiry") }} {{ String(profile.sg_pass_expiry).slice(0, 10) }}</span></NDescriptionsItem>
+          </template>
+          <NDescriptionsItem v-else :label="isPHL ? t('employee.tin') : t('country.govId.LKA.tin')">{{
+            profile?.tin || "-"
           }}</NDescriptionsItem>
-          <template v-if="isPHL">
+          <template v-if="isPHL && profile">
             <NDescriptionsItem :label="t('employee.sssNo')">{{
               profile.sss_no || "-"
             }}</NDescriptionsItem>
@@ -753,7 +808,7 @@ async function handleAssignSalary() {
               profile.pagibig_no || "-"
             }}</NDescriptionsItem>
           </template>
-          <template v-else-if="companyCountry === 'LKA'">
+          <template v-else-if="companyCountry === 'LKA' && profile">
             <NDescriptionsItem :label="t('country.govId.LKA.epf')">{{
               profile.sss_no || "-"
             }}</NDescriptionsItem>
@@ -762,13 +817,31 @@ async function handleAssignSalary() {
             }}</NDescriptionsItem>
           </template>
           <NDescriptionsItem :label="t('employee.bank')">{{
-            profile.bank_name || "-"
+            profile?.bank_name || "-"
           }}</NDescriptionsItem>
           <NDescriptionsItem :label="t('employee.accountNo')">{{
-            profile.bank_account_no || "-"
+            profile?.bank_account_no || "-"
           }}</NDescriptionsItem>
         </NDescriptions>
       </NCard>
+
+      <NModal v-model:show="showSG" preset="card" :title="t('sg.editTitle')" style="width: 480px">
+        <NForm label-placement="left" label-width="150">
+          <NFormItem :label="t('sg.nricFin')"><NInput v-model:value="sgForm.nric_fin" placeholder="S1234567D" /></NFormItem>
+          <NFormItem :label="t('sg.residency')"><NSelect v-model:value="sgForm.sg_residency" :options="sgResidencyOptions" /></NFormItem>
+          <NFormItem v-if="sgForm.sg_residency === 'spr'" :label="t('sg.prSince')"><NDatePicker v-model:value="sgForm.sg_pr_since" type="date" /></NFormItem>
+          <NFormItem :label="t('sg.shg')"><NSelect v-model:value="sgForm.sg_shg" :options="sgSHGOptions" /></NFormItem>
+          <template v-if="sgForm.sg_residency === 'foreigner'">
+            <NFormItem :label="t('sg.workPass')"><NSelect v-model:value="sgForm.sg_pass_type" :options="sgPassOptions" clearable /></NFormItem>
+            <NFormItem v-if="sgForm.sg_pass_type" :label="t('sg.passExpiry')"><NDatePicker v-model:value="sgForm.sg_pass_expiry" type="date" /></NFormItem>
+          </template>
+        </NForm>
+        <div style="font-size: 12px; opacity: .7; margin-bottom: 12px">{{ t("sg.editHint") }}</div>
+        <NSpace justify="end">
+          <NButton @click="showSG = false">{{ t("common.cancel") }}</NButton>
+          <NButton type="primary" :loading="sgSaving" @click="saveSG">{{ t("common.save") }}</NButton>
+        </NSpace>
+      </NModal>
 
       <NCard
         :title="t('employee.emergencyContact')"

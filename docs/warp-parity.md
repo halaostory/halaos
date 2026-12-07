@@ -17,7 +17,7 @@ Legend: ✅ shipped · 🟡 partial · ⬜ not yet · — not applicable
 | Warp Agent chat in the sidebar; answers policy/employee questions and acts | AI assistant with HR tools. Write tools create confirm-before-act drafts | ✅ | `internal/ai`, Agent page |
 | Routines: event/schedule triggered jobs the agent owns | New hire, Offboarding, Pre-payroll check, Filing autopilot | ✅ | `internal/routines`, Routines page |
 | Per-routine autonomy (recommend / act after approval / autonomous) | Recommend / Ask first / Autonomous. Filings and payroll are capped at "ask first" | ✅ | Routines page |
-| Routines written in plain language | Plain-language steps per routine. At Autonomous the agent reads each one (AI, or rules without a model) and does it — adds a checklist task or notifies the manager, employee or HR — with undo; at lower levels they are left for a person | 🟡 | "Post in Slack …" steps are posted to the connected channel; steps that need other tools (purchasing, booking) become tracked tasks |
+| Routines written in plain language | Plain-language steps per routine. At Autonomous the agent reads each one (AI, or rules without a model) and does it — adds a checklist task or notifies the manager, employee or HR — with undo; at lower levels they are left for a person | 🟡 | "Post in Slack / the Telegram group / the team chat …" steps are posted to the connected team chat; steps that need other tools (purchasing, booking) become tracked tasks |
 | Run log: trigger, what it did, what it left for a person | Run log with trigger, actions (done / for you / recommended / waiting / failed), rationale and links | ✅ | Routines → run log; Home → Agent activity |
 | Same permission model as people; hard limits on payroll/payments | Admin-only routines. Submissions, payroll approval and final pay always need a person | ✅ | |
 | Rollback per agent action | One-click Undo in the run log for reversible actions (prepared government returns are cancelled, manager notifications retracted); who undid it is recorded | ✅ | Routines → run log |
@@ -40,7 +40,7 @@ Legend: ✅ shipped · 🟡 partial · ⬜ not yet · — not applicable
 
 | Warp | HalaPeople | Status |
 |---|---|:-:|
-| Full-service payroll, gross-to-net, review and approve | PH (and LK/US engines), review and approve, payslips | ✅ |
+| Full-service payroll, gross-to-net, review and approve | PH and SG (CPF, SDL, self-help groups), plus LK/US engines; review and approve, payslips | ✅ |
 | Multiple pay schedules, proration | Monthly, semi-monthly, bi-weekly and weekly schedules per company, prorated | ✅ |
 | Auto-Pay (runs on schedule) | Auto-run, plus optional auto-approve under a limit | ✅ |
 | Unlimited off-cycle runs; termination payroll created automatically | Off-cycle runs; final pay computed on termination and released as an off-cycle run after approval | ✅ |
@@ -57,6 +57,8 @@ Legend: ✅ shipped · 🟡 partial · ⬜ not yet · — not applicable
 | Notice handling: AI triages, researches and drafts/files a response; ~80% auto-resolved | Notices: AI or rules read the notice and match it to your filings. Proof-of-filing reply is drafted, missing return prepared in one click, audits escalated. The share the agent can resolve is shown | ✅ |
 | "Tax & Compliance" dashboard with a log of what was automated | Compliance → Agencies: one row per agency with employer number, status, last filed (form · period · reference no.), next due (overdue in red), open notices and the agent's latest filing/notice activity; attention-first sort, click-through. Plus the Government filings page, Home registrations panel and routine run logs | ✅ |
 | Compliance team that takes responsibility for errors | — (open-source software; no service team) | — |
+| Filing through official government APIs | Singapore: IR8A employment income goes to IRAS through the AIS-API 2.0 (APEX). The approver signs in with Corppass for each submission (OAuth 2.1 + PKCE, 5-minute token), "Validate with IRAS" runs IRAS's checks without filing, the acknowledgement number is stored. See `docs/singapore.md` | 🟡 Needs the operator's APEX app and IRAS production approval |
+| State holiday / registration data kept current | Singapore public holidays synced daily from MOM's list on data.gov.sg; UEN checked against the public UEN register (ACRA) in Settings | ✅ |
 
 ## HRIS and lifecycle
 
@@ -102,10 +104,10 @@ Legend: ✅ shipped · 🟡 partial · ⬜ not yet · — not applicable
 
 | Warp | HalaPeople | Status |
 |---|---|:-:|
-| Slack payroll/tax alerts | Slack alerts via incoming webhook: agent hand-offs, new notices, daily filings-due digest, payroll ready (Routines → Slack alerts) | ✅ |
+| Slack payroll/tax alerts | Team chat alerts — Slack, Microsoft Teams, Google Chat, Lark/Feishu (webhooks), Telegram group (own bot, "Find group" picks the chat ID) or LINE group (Messaging API) — for agent hand-offs, new notices, daily filings-due digest, payroll ready (Routines → Team chat alerts). Hosts are allowlisted per platform; secrets encrypted | ✅ Beyond Warp: SEA teams mostly use Telegram, LINE, Lark or Teams rather than Slack |
 | Public REST API with scoped keys | REST API (the web app's API) with scoped API keys (full, read-only, or per-resource read/write) + MCP server | ✅ |
 | Merge / Unified connectors | — | ⬜ |
 
 ## Next up
 
-1. Singapore (CPF, IRAS AIS) and Malaysia (EPF, SOCSO, EIS, PCB) payroll and filings.
+1. Malaysia (EPF, SOCSO, EIS, PCB) payroll and filings. Singapore payroll, CPF and IR8A shipped — see `docs/singapore.md` for what is still manual (Appendix 8A/8B, Myinfo prefill pending Singpass approval). CPF EZPay submission runs as a browser assist (Singpass QR hand-off, confirm before submit) once a company records its playbook; work pass expiry reminders shipped.

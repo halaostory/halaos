@@ -15,7 +15,7 @@ import (
 
 // generateComplianceAlerts scans all companies for compliance risks and upserts
 // them into the compliance_alerts table. Runs daily.
-// Alert types: document_expiry, contract_expiry, filing_overdue, filing_upcoming
+// Alert types: document_expiry, contract_expiry, work_pass_expiry, filing_overdue, filing_upcoming
 func generateComplianceAlerts(ctx context.Context, queries *store.Queries, pool *pgxpool.Pool, logger *slog.Logger) {
 	logger.Info("running daily compliance alerts generation")
 
@@ -38,6 +38,9 @@ func generateComplianceAlerts(ctx context.Context, queries *store.Queries, pool 
 		// 2. Expiring contracts
 		contractAlerts := checkExpiringContracts(ctx, queries, company.ID, logger)
 		alerts = append(alerts, contractAlerts...)
+
+		// 2b. Singapore work passes (EP, S Pass, Work Permit…)
+		alerts = append(alerts, checkExpiringWorkPasses(ctx, queries, company.ID, logger)...)
 
 		// 3. Overdue filings
 		overdueAlerts := checkOverdueFilings(ctx, queries, company.ID, logger)
@@ -137,6 +140,60 @@ func checkExpiringDocuments(ctx context.Context, queries *store.Queries, company
 		})
 	}
 	return alerts
+}
+
+// workPassNames are MOM's pass names for alert text.
+var workPassNames = map[string]string{
+	"ep": "Employment Pass", "spass": "S Pass", "wp": "Work Permit", "dp": "Dependant's Pass",
+	"ltvp": "Long-Term Visit Pass", "pep": "Personalised Employment Pass", "onepass": "ONE Pass", "other": "Work pass",
+}
+
+// checkExpiringWorkPasses reminds HR to renew Singapore work passes. MOM
+// accepts renewals up to 3 months before expiry, so reminders start at 90
+// days; within 30 days they are high, and expired passes are critical
+// (the employee may not keep working).
+func checkExpiringWorkPasses(ctx context.Context, queries *store.Queries, companyID int64, logger *slog.Logger) []complianceAlert {
+	rows, err := queries.ListExpiringSGWorkPasses(ctx, store.ListExpiringSGWorkPassesParams{CompanyID: companyID, WithinDays: 90})
+	if err != nil {
+		logger.Warn("compliance: failed to list work passes", "company_id", companyID, "error", err)
+		return nil
+	}
+	now := time.Now().Truncate(24 * time.Hour)
+	var out []complianceAlert
+	for _, r := range rows {
+		expiry := r.SgPassExpiry.Time
+		days := int(math.Ceil(expiry.Sub(now).Hours() / 24))
+		pass := workPassNames["other"]
+		if r.SgPassType != nil && workPassNames[*r.SgPassType] != "" {
+			pass = workPassNames[*r.SgPassType]
+		}
+		name := r.FirstName + " " + r.LastName
+		sev, desc := workPassSeverity(days), ""
+		if days < 0 {
+			desc = fmt.Sprintf("%s (%s) — %s expired on %s. Renew it or stop the employee working; check the status on MOM's work pass enquiry.", name, r.EmployeeNo, pass, expiry.Format("2006-01-02"))
+		} else {
+			desc = fmt.Sprintf("%s (%s) — %s expires in %d days (%s). Renew through MOM (EP Online / WP Online); renewals open 3 months before expiry.", name, r.EmployeeNo, pass, days, expiry.Format("2006-01-02"))
+		}
+		id := r.EmployeeID
+		out = append(out, complianceAlert{
+			alertType: "work_pass_expiry", severity: sev, title: fmt.Sprintf("%s expiring: %s", pass, name),
+			description: desc, entityType: "employee", entityID: &id, dueDate: &expiry, daysRemain: days,
+		})
+	}
+	return out
+}
+
+func workPassSeverity(days int) string {
+	switch {
+	case days <= 0:
+		return "critical"
+	case days <= 30:
+		return "high"
+	case days <= 60:
+		return "medium"
+	default:
+		return "low"
+	}
 }
 
 // checkExpiringContracts generates alerts for contractual employees with upcoming separation dates.

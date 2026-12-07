@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -24,7 +25,11 @@ type Handler struct {
 	svc    *Service
 	q      *store.Queries
 	logger *slog.Logger
+	appURL string // frontend base URL for redirects after Corppass sign-in
 }
+
+// SetAppURL sets the frontend base URL (e.g. https://app.example.com).
+func (h *Handler) SetAppURL(u string) { h.appURL = strings.TrimRight(u, "/") }
 
 // NewHandler creates the handler.
 func NewHandler(svc *Service, q *store.Queries, logger *slog.Logger) *Handler {
@@ -45,12 +50,15 @@ func (h *Handler) RegisterRoutes(protected *gin.RouterGroup) {
 	g.POST("/submissions/:id/dry-run", h.DryRun)
 	g.POST("/submissions/:id/cancel", h.Cancel)
 	g.POST("/submissions/:id/record", h.Record)
+	g.POST("/submissions/:id/corppass", h.StartCorppass)
+	g.GET("/ais/status", h.AISStatus)
 	g.GET("/submissions/:id/file", h.DownloadFile)
 	g.GET("/submissions/:id/evidence", h.Evidence)
 	g.GET("/human-requests", h.ListHumanRequests)
 	g.POST("/human-requests/:id/answer", h.AnswerHuman)
 	g.GET("/human-requests/:id/screenshot", h.HumanScreenshot)
 	g.GET("/playbooks", h.ListPlaybooks)
+	g.GET("/playbook-templates/:form_code", h.PlaybookTemplate)
 	g.POST("/playbooks", h.SavePlaybook)
 	g.POST("/playbooks/:id/verify", h.VerifyPlaybook)
 	g.DELETE("/playbooks/:id", h.DeletePlaybook)
@@ -76,6 +84,69 @@ func (h *Handler) fail(c *gin.Context, err error) {
 		h.logger.Error("govfiling", "error", err)
 		response.InternalError(c, "Government filing request failed")
 	}
+}
+
+// RegisterPublic registers the Corppass callback and the APEX JWKS.
+func (h *Handler) RegisterPublic(api *gin.RouterGroup, limit gin.HandlerFunc) {
+	p := api.Group("/public")
+	p.GET("/corppass/callback", limit, h.CorppassCallback)
+	p.GET("/apex/jwks.json", h.JWKS)
+}
+
+// AISStatus reports whether the IRAS AIS-API is configured (and which environment).
+func (h *Handler) AISStatus(c *gin.Context) { response.OK(c, h.svc.AISStatus()) }
+
+// StartCorppass returns the Corppass sign-in URL for an IRAS submission or validation.
+func (h *Handler) StartCorppass(c *gin.Context) {
+	v, ok := id(c)
+	if !ok {
+		return
+	}
+	var in CorppassStartInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		response.BadRequest(c, "Invalid request")
+		return
+	}
+	u, err := h.svc.StartCorppass(c.Request.Context(), auth.GetCompanyID(c), auth.GetUserID(c), v, in)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	response.OK(c, gin.H{"authorize_url": u})
+}
+
+// CorppassCallback is where Corppass sends the approver back; it runs the
+// submission and redirects to the filings page with the outcome.
+func (h *Handler) CorppassCallback(c *gin.Context) {
+	res, err := h.svc.CorppassCallback(c.Request.Context(), c.Query("state"), c.Query("code"), c.Query("error"))
+	q := url.Values{}
+	if err != nil {
+		var ve *ValidationError
+		msg := "Corppass sign-in failed"
+		if errors.As(err, &ve) {
+			msg = ve.Msg
+		} else {
+			h.logger.Error("govfiling: corppass callback", "error", err)
+		}
+		q.Set("corppass", "error")
+		q.Set("msg", msg)
+	} else {
+		q.Set("submission", strconv.FormatInt(res.SubmissionID, 10))
+		q.Set("corppass", map[bool]string{true: "ok", false: "error"}[res.OK])
+		q.Set("msg", truncRunes(res.Message, 1500))
+	}
+	c.Redirect(http.StatusFound, h.appURL+"/gov-filings?"+q.Encode())
+}
+
+// JWKS serves the public key APEX uses to verify client assertions.
+func (h *Handler) JWKS(c *gin.Context) {
+	k := h.svc.AISJWKS()
+	if k == nil {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	c.Header("Cache-Control", "public, max-age=300")
+	c.JSON(http.StatusOK, k)
 }
 
 func id(c *gin.Context) (int64, bool) {
@@ -388,6 +459,17 @@ func (h *Handler) VerifyPlaybook(c *gin.Context) {
 	}
 	_ = c.ShouldBindJSON(&req)
 	companyID, uid := auth.GetCompanyID(c), auth.GetUserID(c)
+	if req.Verified {
+		pb, err := h.q.GetGovPlaybook(c.Request.Context(), store.GetGovPlaybookParams{ID: v, CompanyID: &companyID})
+		if err != nil {
+			h.fail(c, err)
+			return
+		}
+		if hasPlaceholders(pb.Definition) {
+			response.BadRequest(c, "Some selectors are still template placeholders ("+TemplateNeedsRecording+" …). Record them against the live portal and do a dry run first.")
+			return
+		}
+	}
 	row, err := h.q.VerifyGovPlaybook(c.Request.Context(), store.VerifyGovPlaybookParams{ID: v, CompanyID: &companyID, Verified: req.Verified, VerifiedBy: &uid})
 	if err != nil {
 		h.fail(c, err)

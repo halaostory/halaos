@@ -309,6 +309,12 @@ func profileScanValues() []interface{} {
 		pgtype.Numeric{}, // W4OtherIncome
 		pgtype.Numeric{}, // W4Deductions
 		(*int32)(nil),    // StateAllowances
+		(*string)(nil),   // NricFin
+		(*string)(nil),   // SgResidency
+		pgtype.Date{},    // SgPrSince
+		(*string)(nil),   // SgShg
+		(*string)(nil),   // SgPassType
+		pgtype.Date{},    // SgPassExpiry
 	}
 }
 

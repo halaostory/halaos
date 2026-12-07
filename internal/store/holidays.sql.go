@@ -219,6 +219,32 @@ func (q *Queries) GetFinalPay(ctx context.Context, arg GetFinalPayParams) (Final
 	return i, err
 }
 
+const insertHolidayIfMissing = `-- name: InsertHolidayIfMissing :execrows
+INSERT INTO holidays (company_id, name, holiday_date, holiday_type, year, is_nationwide)
+VALUES ($1, $2, $3, 'regular', $4, true)
+ON CONFLICT (company_id, holiday_date) DO NOTHING
+`
+
+type InsertHolidayIfMissingParams struct {
+	CompanyID   int64     `json:"company_id"`
+	Name        string    `json:"name"`
+	HolidayDate time.Time `json:"holiday_date"`
+	Year        int32     `json:"year"`
+}
+
+func (q *Queries) InsertHolidayIfMissing(ctx context.Context, arg InsertHolidayIfMissingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertHolidayIfMissing,
+		arg.CompanyID,
+		arg.Name,
+		arg.HolidayDate,
+		arg.Year,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const list13thMonthPay = `-- name: List13thMonthPay :many
 SELECT id, company_id, employee_id, year, total_basic_salary, months_worked, amount, tax_exempt_amount, taxable_amount, status, computed_at, paid_at, created_at, updated_at FROM thirteenth_month_pay
 WHERE company_id = $1 AND year = $2

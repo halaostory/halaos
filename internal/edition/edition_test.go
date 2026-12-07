@@ -17,8 +17,8 @@ func TestPeopleEdition(t *testing.T) {
 			t.Errorf("%s must not ship in people", m)
 		}
 	}
-	if !c.CountryLive("PHL") || c.CountryLive("SGP") || c.CountryLive("USA") {
-		t.Error("people: only PH is live; SG is coming soon; US is not offered")
+	if !c.CountryLive("PHL") || !c.CountryLive("SGP") || c.CountryLive("MYS") || c.CountryLive("USA") {
+		t.Error("people: PH and SG are live; MY is coming soon; US is not offered")
 	}
 }
 

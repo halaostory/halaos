@@ -1,7 +1,10 @@
 package company
 
 import (
+	"context"
 	"fmt"
+	"github.com/halaostory/halaos/internal/sggov"
+	"github.com/halaostory/halaos/internal/sgid"
 	"io"
 	"log/slog"
 	"os"
@@ -22,6 +25,12 @@ type Handler struct {
 	queries *store.Queries
 	pool    *pgxpool.Pool
 	logger  *slog.Logger
+	uen     UENSource // nil = data.gov.sg
+}
+
+// UENSource looks up Singapore entities by UEN.
+type UENSource interface {
+	LookupUEN(ctx context.Context, uen string) (*sggov.Entity, error)
 }
 
 func NewHandler(queries *store.Queries, pool *pgxpool.Pool, logger *slog.Logger) *Handler {
@@ -74,6 +83,8 @@ func (h *Handler) UpdateCompany(c *gin.Context) {
 		ContactPerson   *string `json:"contact_person"`
 		ContactEmail    *string `json:"contact_email"`
 		ContactPhone    *string `json:"contact_phone"`
+		UEN             *string `json:"uen"`
+		CPFCSN          *string `json:"cpf_csn"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, err.Error())
@@ -104,6 +115,23 @@ func (h *Handler) UpdateCompany(c *gin.Context) {
 		response.BadRequest(c, "Company name is required")
 		return
 	}
+	// Singapore employer identifiers (empty clears them).
+	if req.UEN != nil {
+		v := sgid.Normalize(*req.UEN)
+		if v != "" && !sgid.ValidUEN(v) {
+			response.BadRequest(c, "UEN should look like 201812345K or 53312345A")
+			return
+		}
+		req.UEN = &v
+	}
+	if req.CPFCSN != nil {
+		v := sgid.Normalize(*req.CPFCSN)
+		if v != "" && !sgid.ValidCSN(v) {
+			response.BadRequest(c, "CPF Submission Number should look like 201812345K-PTE-01")
+			return
+		}
+		req.CPFCSN = &v
+	}
 	company, err := h.queries.UpdateCompany(c.Request.Context(), store.UpdateCompanyParams{
 		ID:              companyID,
 		Name:            req.Name,
@@ -127,6 +155,8 @@ func (h *Handler) UpdateCompany(c *gin.Context) {
 		ContactPerson:   req.ContactPerson,
 		ContactEmail:    req.ContactEmail,
 		ContactPhone:    req.ContactPhone,
+		Uen:             req.UEN,
+		CpfCsn:          req.CPFCSN,
 	})
 	if err != nil {
 		h.logger.Error("failed to update company", "error", err)
