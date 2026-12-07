@@ -27,6 +27,29 @@ type Portal struct {
 	mu       sync.Mutex
 	stage    map[string]string // session -> stage
 	Received []Upload
+	// CPF-style flow (/cpf/): QR login approved on the "phone", per-employee
+	// wage entry, review, submit.
+	qrApproved bool
+	cpfLines   map[string][]CPFLine // session -> lines entered
+	cpfMonth   map[string]string
+	CPF        []CPFSubmission
+}
+
+// CPFLine is one employee entered on the CPF-style form.
+type CPFLine struct{ NRIC, OW, AW string }
+
+// CPFSubmission is a submitted CPF-style contribution.
+type CPFSubmission struct {
+	Month  string
+	Lines  []CPFLine
+	Number string
+}
+
+// ApproveQR simulates the employer scanning the login QR with their phone.
+func (p *Portal) ApproveQR() {
+	p.mu.Lock()
+	p.qrApproved = true
+	p.mu.Unlock()
 }
 
 // Upload is a file the portal accepted.
@@ -38,7 +61,9 @@ type Upload struct {
 }
 
 // New creates a portal.
-func New() *Portal { return &Portal{stage: map[string]string{}} }
+func New() *Portal {
+	return &Portal{stage: map[string]string{}, cpfLines: map[string][]CPFLine{}, cpfMonth: map[string]string{}}
+}
 
 const page = `<!doctype html><html><head><title>Mock Gov eFiling</title></head><body><h1>Mock Government eFiling</h1>%s</body></html>`
 
@@ -111,7 +136,92 @@ func (p *Portal) Handler() http.Handler {
 		fmt.Fprintf(w, page, fmt.Sprintf(`<div id="confirmation">Your return %s for period %s was received. Reference No: <b id="ref">%s</b></div>`,
 			html.EscapeString(hdr.Filename), html.EscapeString(r.FormValue("period")), ref))
 	})
+	p.cpfRoutes(mux)
 	return mux
+}
+
+func (p *Portal) cpfRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/cpf/", func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.session(w, r)
+		fmt.Fprintf(w, page, `<h2>Log in with Singpass</h2>
+<div id="qr" style="width:180px;height:180px;background:repeating-linear-gradient(45deg,#000 0 6px,#fff 6px 12px)"></div>
+<p>Scan with the Singpass app</p>
+<script>setInterval(async()=>{const r=await fetch('/cpf/qr-status');if((await r.text())==='ok')location='/cpf/home'},300)</script>`)
+	})
+	mux.HandleFunc("/cpf/qr-status", func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		sid := p.session(w, r)
+		if p.qrApproved {
+			p.stage[sid] = "cpf"
+			_, _ = w.Write([]byte("ok"))
+			return
+		}
+		_, _ = w.Write([]byte("wait"))
+	})
+	form := func(w http.ResponseWriter, sid string) {
+		var rows strings.Builder
+		for _, l := range p.cpfLines[sid] {
+			fmt.Fprintf(&rows, "<tr><td>%s</td><td>%s</td><td>%s</td></tr>", html.EscapeString(l.NRIC), html.EscapeString(l.OW), html.EscapeString(l.AW))
+		}
+		fmt.Fprintf(w, page, `<div id="dashboard"><h2>Submit contributions</h2>
+<form method="post" action="/cpf/line"><label>Month <select id="month" name="month"><option value="">--</option>`+periodOptions()+`</select></label>
+<input id="nric" name="nric" placeholder="NRIC/FIN"><input id="ow" name="ow" placeholder="Ordinary wages"><input id="aw" name="aw" placeholder="Additional wages">
+<button id="add-line" type="submit">Add employee</button></form>
+<table id="lines">`+rows.String()+`</table>
+<form method="post" action="/cpf/review"><button id="review-btn" type="submit">Review</button></form></div>`)
+	}
+	mux.HandleFunc("/cpf/home", func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		sid := p.session(w, r)
+		if p.stage[sid] != "cpf" {
+			http.Error(w, "not logged in", http.StatusUnauthorized)
+			return
+		}
+		form(w, sid)
+	})
+	mux.HandleFunc("/cpf/line", func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		sid := p.session(w, r)
+		if p.stage[sid] != "cpf" {
+			http.Error(w, "not logged in", http.StatusUnauthorized)
+			return
+		}
+		if m := r.FormValue("month"); m != "" {
+			p.cpfMonth[sid] = m
+		}
+		p.cpfLines[sid] = append(p.cpfLines[sid], CPFLine{NRIC: r.FormValue("nric"), OW: r.FormValue("ow"), AW: r.FormValue("aw")})
+		form(w, sid)
+	})
+	mux.HandleFunc("/cpf/review", func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		sid := p.session(w, r)
+		if p.stage[sid] != "cpf" {
+			http.Error(w, "not logged in", http.StatusUnauthorized)
+			return
+		}
+		fmt.Fprintf(w, page, fmt.Sprintf(`<div id="review">Month %s · %d employees</div>
+<form method="post" action="/cpf/submit"><button id="submit-btn" type="submit">Submit and pay</button></form>`,
+			html.EscapeString(p.cpfMonth[sid]), len(p.cpfLines[sid])))
+	})
+	mux.HandleFunc("/cpf/submit", func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		sid := p.session(w, r)
+		if p.stage[sid] != "cpf" {
+			http.Error(w, "not logged in", http.StatusUnauthorized)
+			return
+		}
+		no := fmt.Sprintf("CPF%08d", len(p.CPF)+1)
+		p.CPF = append(p.CPF, CPFSubmission{Month: p.cpfMonth[sid], Lines: p.cpfLines[sid], Number: no})
+		p.cpfLines[sid] = nil
+		fmt.Fprintf(w, page, `<div id="done">Submission number: <b id="submission-no">`+no+`</b></div>`)
+	})
 }
 
 func periodOptions() string {

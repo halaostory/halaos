@@ -24,6 +24,17 @@ type Hooks interface {
 	AskHuman(ctx context.Context, name, prompt string, screenshot []byte) (string, error)
 }
 
+// LiveHuman is optionally implemented by Hooks for human_action steps: it
+// shows the person a screenshot that refresh() keeps current, and returns
+// when done() reports the page reached the expected state, when the person
+// says they are done, or with an error when ctx expires.
+type LiveHuman interface {
+	WaitHuman(ctx context.Context, name, prompt string, refresh func() []byte, done func() bool) error
+}
+
+// ConfirmAnswer is what a person answers to let the final step run.
+const ConfirmAnswer = "confirm"
+
 // Guard is optionally implemented by Hooks: it is consulted before every
 // step (and therefore before the final submit) so a run can be aborted, e.g.
 // when the submission was cancelled while the browser was waiting.
@@ -136,12 +147,36 @@ func (r *Runner) Run(ctx context.Context, pb Playbook, vars Vars, hooks Hooks, o
 			res.StoppedBeforeFinal = true
 			return res, nil
 		}
+		if s.Final && pb.ConfirmFinal {
+			if hooks == nil {
+				return res, errors.New("confirmation required but no handler configured")
+			}
+			png := snap("before-submit")
+			log(hooks, i, s.Action, "waiting for a person to confirm the submission")
+			hctx, hcancel := context.WithTimeout(ctx, r.HumanWait)
+			ans, err := hooks.AskHuman(hctx, "confirm_submit", "Check the figures on screen. Confirm to submit, or stop the run.", png)
+			hcancel()
+			if err != nil {
+				return res, fmt.Errorf("confirmation: %w", err)
+			}
+			if !strings.EqualFold(strings.TrimSpace(ans), ConfirmAnswer) {
+				return res, errors.New("the submission was not confirmed — nothing was submitted")
+			}
+			log(hooks, i, s.Action, "submission confirmed by a person")
+		}
+		if s.Action == ActForEachLine {
+			if err := r.forEach(bctx, i, s, &vars, res, hooks, snap); err != nil {
+				return res, err
+			}
+			continue
+		}
 		if err := r.step(bctx, i, s, &vars, res, hooks, snap); err != nil {
 			if s.Optional {
 				log(hooks, i, s.Action, "optional step skipped: "+err.Error())
 				continue
 			}
 			snap(fmt.Sprintf("error-step-%02d", i))
+			r.pageHints(bctx, i, s.Action, hooks)
 			return res, fmt.Errorf("step %d (%s): %w", i, s.Action, err)
 		}
 	}
@@ -153,6 +188,63 @@ func (r *Runner) Run(ctx context.Context, pb Playbook, vars Vars, hooks Hooks, o
 	}
 	return res, nil
 }
+
+// forEach runs a for_each_line block once per line.
+func (r *Runner) forEach(ctx context.Context, i int, s Step, vars *Vars, res *Result, hooks Hooks, snap func(string) []byte) error {
+	log(hooks, i, s.Action, fmt.Sprintf("%d lines", len(vars.Lines)))
+	defer func() { vars.Line = nil }()
+	for n, line := range vars.Lines {
+		vars.Line = line
+		for j, sub := range s.Steps {
+			if err := r.step(ctx, i, sub, vars, res, hooks, snap); err != nil {
+				if sub.Optional {
+					log(hooks, i, sub.Action, "optional step skipped: "+err.Error())
+					continue
+				}
+				snap(fmt.Sprintf("error-step-%02d-line-%d", i, n+1))
+				r.pageHints(ctx, i, sub.Action, hooks)
+				return fmt.Errorf("step %d.%d (%s) for line %d (%s): %w", i, j, sub.Action, n+1, line["employee_no"], err)
+			}
+		}
+	}
+	return nil
+}
+
+// pageHints logs the visible form fields, buttons and links with a selector
+// for each, so whoever records a playbook can fix a step that did not match.
+func (r *Runner) pageHints(ctx context.Context, i int, a Action, hooks Hooks) {
+	if hooks == nil {
+		return
+	}
+	var hints []string
+	hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := chromedp.Run(hctx, chromedp.Evaluate(pageHintsJS, &hints)); err != nil || len(hints) == 0 {
+		return
+	}
+	log(hooks, i, a, "elements on the page (for fixing the playbook):\n"+strings.Join(hints, "\n"))
+}
+
+const pageHintsJS = `(() => {
+  const out = [];
+  const esc = (v) => (window.CSS && CSS.escape) ? CSS.escape(v) : v;
+  for (const el of document.querySelectorAll('input, select, textarea, button, a[href], [role=button]')) {
+    if (out.length >= 40) break;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    if (el.type === 'hidden') continue;
+    const tag = el.tagName.toLowerCase();
+    let sel = '';
+    if (el.id) sel = '#' + esc(el.id);
+    else if (el.name) sel = tag + '[name="' + el.name + '"]';
+    else if (el.getAttribute('aria-label')) sel = tag + '[aria-label="' + el.getAttribute('aria-label') + '"]';
+    else if (el.getAttribute('data-testid')) sel = '[data-testid="' + el.getAttribute('data-testid') + '"]';
+    else sel = tag + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).map(esc).join('.') : '');
+    const label = (el.innerText || el.value && el.type !== 'password' && el.value || el.placeholder || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    out.push(sel + (el.type ? ' [' + el.type + ']' : '') + (label ? ' "' + label + '"' : ''));
+  }
+  return out;
+})()`
 
 func (r *Runner) do(ctx context.Context, actions ...chromedp.Action) error {
 	tctx, cancel := context.WithTimeout(ctx, r.StepTimeout)
@@ -199,7 +291,17 @@ func (r *Runner) step(ctx context.Context, i int, s Step, vars *Vars, res *Resul
 		)
 	case ActClick:
 		log(hooks, i, s.Action, sel)
-		return chromedp.Run(tctx, chromedp.WaitVisible(sel, chromedp.ByQuery), chromedp.Click(sel, chromedp.ByQuery))
+		if err := chromedp.Run(tctx, chromedp.WaitVisible(sel, chromedp.ByQuery), chromedp.Click(sel, chromedp.ByQuery)); err != nil {
+			return err
+		}
+		// A click often starts a navigation: let it begin and the new
+		// document load before the next step looks at the page.
+		select {
+		case <-time.After(400 * time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return chromedp.Run(tctx, chromedp.WaitReady("body", chromedp.ByQuery))
 	case ActSelect:
 		log(hooks, i, s.Action, fmt.Sprintf("%s = %s", sel, shown))
 		return chromedp.Run(tctx, chromedp.SetValue(sel, val, chromedp.ByQuery))
@@ -267,6 +369,40 @@ func (r *Runner) step(ctx context.Context, i int, s Step, vars *Vars, res *Resul
 		}
 		vars.Input[s.Name] = ans
 		log(hooks, i, s.Action, "human answered "+s.Name)
+		return nil
+	case ActHumanAction:
+		if hooks == nil {
+			return errors.New("human action required but no handler configured")
+		}
+		hctx, hcancel := context.WithTimeout(ctx, r.HumanWait)
+		defer hcancel()
+		done := func() bool {
+			if sel == "" {
+				return false
+			}
+			var ok bool
+			cctx, c := context.WithTimeout(ctx, 2*time.Second)
+			defer c()
+			_ = chromedp.Run(cctx, chromedp.Evaluate(fmt.Sprintf(`(() => { const e = document.querySelector(%q); return !!e && e.getBoundingClientRect().height > 0 })()`, sel), &ok))
+			return ok
+		}
+		log(hooks, i, s.Action, "waiting for a person: "+s.Prompt)
+		if lh, ok := hooks.(LiveHuman); ok {
+			if err := lh.WaitHuman(hctx, s.Name, s.Prompt, func() []byte { return snap("") }, done); err != nil {
+				return fmt.Errorf("human action %q: %w", s.Name, err)
+			}
+		} else if _, err := hooks.AskHuman(hctx, s.Name, s.Prompt, snap("")); err != nil {
+			return fmt.Errorf("human action %q: %w", s.Name, err)
+		}
+		if sel != "" {
+			// Whoever pressed Done, the page must now show the expected state.
+			vctx, vc := context.WithTimeout(ctx, timeout)
+			defer vc()
+			if err := chromedp.Run(vctx, chromedp.WaitVisible(sel, chromedp.ByQuery)); err != nil {
+				return fmt.Errorf("after %q the page does not show %s: %w", s.Name, sel, err)
+			}
+		}
+		log(hooks, i, s.Action, s.Name+" done")
 		return nil
 	}
 	return fmt.Errorf("unknown action %q", s.Action)

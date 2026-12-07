@@ -508,6 +508,13 @@ func (s *Service) bestChannel(ctx context.Context, companyID int64, spec FormSpe
 				return c
 			}
 		case ChannelAPI, ChannelBrowser:
+			if c == ChannelBrowser {
+				// A playbook whose login is done by a person (Singpass QR)
+				// needs no stored credentials.
+				if pb, err := loadPlaybook(ctx, s.q, companyID, spec.Code); err == nil && pb != nil && !pb.Playbook.UsesCredentials() && !pb.recordingPending() {
+					return c
+				}
+			}
 			acc, err := s.q.FindGovPortalAccount(ctx, store.FindGovPortalAccountParams{CompanyID: companyID, Agency: spec.Agency, Portal: spec.Portal})
 			if err != nil || acc.CredentialsEnc == "" {
 				continue

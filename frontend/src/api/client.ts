@@ -186,7 +186,7 @@ export const employeeAPI = {
   update: (id: number, data: Record<string, unknown>) =>
     put(`/v1/employees/${id}`, data),
   getProfile: (id: number) => get(`/v1/employees/${id}/profile`),
-  updateSGProfile: (id: number, data: { nric_fin: string; sg_residency: string; sg_pr_since: string | null; sg_shg: string }) =>
+  updateSGProfile: (id: number, data: { nric_fin: string; sg_residency: string; sg_pr_since: string | null; sg_shg: string; sg_pass_type?: string; sg_pass_expiry?: string | null }) =>
     put(`/v1/employees/${id}/sg-profile`, data),
   updateProfile: (id: number, data: Record<string, unknown>) =>
     put(`/v1/employees/${id}/profile`, data),
@@ -1464,6 +1464,7 @@ export const govAPI = {
   humanScreenshotBlob: (id: number) =>
     api(`/v1/gov/human-requests/${id}/screenshot`, { responseType: "blob" }),
   playbooks: () => get("/v1/gov/playbooks"),
+  playbookTemplate: (formCode: string) => get(`/v1/gov/playbook-templates/${formCode}`),
   savePlaybook: (data: Record<string, unknown>) => post("/v1/gov/playbooks", data),
   verifyPlaybook: (id: number, verified: boolean) =>
     post(`/v1/gov/playbooks/${id}/verify`, { verified }),

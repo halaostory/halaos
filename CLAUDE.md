@@ -73,4 +73,6 @@ cd frontend && npm install && npm run dev
 - Payroll: `internal/payroll/sgcpf.go` (CPF/SDL/SHG tables, add a new `sgRateTables` entry when rates change), `country_sg.go`; employee SG fields via `PUT /employees/:id/sg-profile`; IDs in `internal/sgid`.
 - Filings: `cpf_contribution` (manual, EZPay) and `iras_ir8a` via IRAS AIS-API 2.0 on channel `corppass_api` (`internal/govfiling/irasais.go`, `corppass.go`; per-submission Corppass sign-in, `APEX_*` env). Never file without the approver's Corppass login.
 - data.gov.sg: `internal/sggov` (UEN lookup, MOM public holidays; holiday sync daily in the worker).
+- CPF EZPay browser assist: template in `internal/govfiling/playbooks.go` (`playbookTemplate`, `RECORD:` placeholders block verification); engine steps `human_action` (live screenshot, e.g. Singpass QR), `for_each_line`, `confirm_final`. Never store Singpass/Corppass passwords.
+- Work passes: `sg_pass_type`/`sg_pass_expiry` on the SG profile; `work_pass_expiry` compliance alerts. Singpass JWKS: `SINGPASS_*` env, `/api/v1/public/singpass/jwks.json`.
 - Docs: `docs/singapore.md`.

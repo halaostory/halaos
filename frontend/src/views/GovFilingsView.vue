@@ -15,7 +15,7 @@ interface Sub { id: number; agency: string; form_code: string; period: string; c
 interface Issue { severity: string; code: string; message: string; source: string }
 interface Preflight { issues: Issue[]; blocking: boolean; ai_summary?: string; ai_risk?: string }
 interface Ev { id: number; kind: string; message: string; data: Record<string, string>; created_at: string }
-interface HumanReq { id: number; submission_id: number; name: string; prompt: string; agency: string; form_code: string; period: string; expires_at: string }
+interface HumanReq { id: number; submission_id: number; name: string; kind: 'input' | 'action' | 'confirm'; prompt: string; agency: string; form_code: string; period: string; expires_at: string }
 interface Account { id: number; agency: string; portal: string; label: string; username: string; otp_channel: string; status: string; has_credentials: boolean; last_error: string | null; last_used_at: string | null }
 interface Playbook { id: number; playbook_key: string; form_code: string; definition: Record<string, unknown>; verified: boolean; verified_at: string | null }
 
@@ -172,16 +172,19 @@ async function handleCorppassReturn() {
 async function loadHumans() {
   const list = unwrap<HumanReq[]>(await govAPI.humanRequests()) || []
   for (const r of list) {
-    if (!shots.value[r.id]) {
+    // A live hand-off (e.g. a Singpass QR code) refreshes its screenshot while it waits.
+    if (!shots.value[r.id] || r.kind === 'action') {
       try {
-        shots.value[r.id] = URL.createObjectURL((await govAPI.humanScreenshotBlob(r.id)) as Blob)
+        const url = URL.createObjectURL((await govAPI.humanScreenshotBlob(r.id)) as Blob)
+        if (shots.value[r.id]) URL.revokeObjectURL(shots.value[r.id])
+        shots.value[r.id] = url
       } catch { /* no screenshot */ }
     }
   }
   humans.value = list
 }
-async function sendAnswer(r: HumanReq) {
-  const a = (answers.value[r.id] || '').trim()
+async function sendAnswer(r: HumanReq, preset?: string) {
+  const a = (preset || answers.value[r.id] || '').trim()
   if (!a) return
   try {
     await govAPI.answer(r.id, a)
@@ -229,8 +232,19 @@ const pbJSON = ref('')
 async function loadPlaybooks() {
   playbooks.value = unwrap<Playbook[]>(await govAPI.playbooks()) || []
 }
-function editPlaybook(p?: Playbook) {
+async function editPlaybook(p?: Playbook) {
   pbForm.value = p?.form_code || pbForm.value
+  if (!p && pbForm.value) {
+    // Start from the shipped template when there is one (e.g. CPF EZPay).
+    try {
+      const tpl = unwrap<Record<string, unknown>>(await govAPI.playbookTemplate(pbForm.value))
+      if (tpl) {
+        pbJSON.value = JSON.stringify(tpl, null, 2)
+        message.info(t('gov.templateLoaded'))
+        return
+      }
+    } catch { /* no template for this form */ }
+  }
   pbJSON.value = JSON.stringify(p?.definition || {
     id: 'company.' + (pbForm.value || 'form'), agency: '', portal: '', title: '', start_url: 'https://',
     required_outputs: ['reference_no'],
@@ -302,11 +316,18 @@ const statusOptions = computed(() => ['draft', 'ready', 'approved', 'running', '
           <NSpace vertical style="min-width: 260px; flex: 1">
             <NText strong>{{ r.agency }} {{ r.form_code }} {{ r.period }}</NText>
             <div>{{ r.prompt }}</div>
-            <NSpace>
+            <NSpace v-if="r.kind === 'confirm'">
+              <NButton type="primary" @click="sendAnswer(r, 'confirm')">{{ t('gov.confirmSubmit') }}</NButton>
+              <NButton type="error" ghost @click="sendAnswer(r, 'stop')">{{ t('gov.stopRun') }}</NButton>
+            </NSpace>
+            <NSpace v-else-if="r.kind === 'action'">
+              <NButton type="primary" @click="sendAnswer(r, 'done')">{{ t('gov.actionDone') }}</NButton>
+            </NSpace>
+            <NSpace v-else>
               <NInput v-model:value="answers[r.id]" :placeholder="r.name" style="width: 200px" @keyup.enter="sendAnswer(r)" />
               <NButton type="primary" @click="sendAnswer(r)">{{ t('gov.sendAnswer') }}</NButton>
             </NSpace>
-            <NText depth="3" style="font-size: 12px">{{ t('gov.humanHint') }}</NText>
+            <NText depth="3" style="font-size: 12px">{{ t(r.kind === 'action' ? 'gov.actionHint' : r.kind === 'confirm' ? 'gov.confirmHint' : 'gov.humanHint') }}</NText>
           </NSpace>
         </div>
       </NSpace>
@@ -417,7 +438,15 @@ const statusOptions = computed(() => ['draft', 'ready', 'approved', 'running', '
           <NCard v-for="r in detailHumans" :key="r.id" size="small" :title="t('gov.humanTitle')" style="border-color: #f0a020">
             <NImage v-if="shots[r.id]" :src="shots[r.id]" width="100%" style="border: 1px solid #ddd; margin-bottom: 8px" />
             <div style="margin-bottom: 8px">{{ r.prompt }}</div>
-            <NSpace>
+            <NSpace v-if="r.kind === 'confirm'">
+              <NButton type="primary" @click="sendAnswer(r, 'confirm')">{{ t('gov.confirmSubmit') }}</NButton>
+              <NButton type="error" ghost @click="sendAnswer(r, 'stop')">{{ t('gov.stopRun') }}</NButton>
+            </NSpace>
+            <NSpace v-else-if="r.kind === 'action'">
+              <NButton type="primary" @click="sendAnswer(r, 'done')">{{ t('gov.actionDone') }}</NButton>
+              <NText depth="3" style="font-size: 12px">{{ t('gov.actionHint') }}</NText>
+            </NSpace>
+            <NSpace v-else>
               <NInput v-model:value="answers[r.id]" :placeholder="r.name" style="width: 220px" @keyup.enter="sendAnswer(r)" />
               <NButton type="primary" @click="sendAnswer(r)">{{ t('gov.sendAnswer') }}</NButton>
             </NSpace>

@@ -1093,6 +1093,8 @@ type EmployeeProfile struct {
 	SgResidency             *string        `json:"sg_residency"`
 	SgPrSince               pgtype.Date    `json:"sg_pr_since"`
 	SgShg                   *string        `json:"sg_shg"`
+	SgPassType              *string        `json:"sg_pass_type"`
+	SgPassExpiry            pgtype.Date    `json:"sg_pass_expiry"`
 }
 
 type EmployeeRiskScore struct {
@@ -1324,6 +1326,7 @@ type GovHumanRequest struct {
 	AnsweredAt     pgtype.Timestamptz `json:"answered_at"`
 	ExpiresAt      time.Time          `json:"expires_at"`
 	CreatedAt      time.Time          `json:"created_at"`
+	Kind           string             `json:"kind"`
 }
 
 type GovNotice struct {

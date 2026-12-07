@@ -264,3 +264,141 @@ func TestRunner_GuardStopsBeforeSubmit(t *testing.T) {
 		t.Fatal("a cancelled run must never submit")
 	}
 }
+
+// liveHooks approves the QR "on the phone" once the person has been shown it.
+type liveHooks struct {
+	fakeHooks
+	portal *mockportal.Portal
+	shots  int
+}
+
+func (l *liveHooks) WaitHuman(ctx context.Context, name, prompt string, refresh func() []byte, done func() bool) error {
+	if len(refresh()) == 0 {
+		return errors.New("the person must see the screen")
+	}
+	l.shots++
+	l.portal.ApproveQR()
+	for {
+		if done() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+			refresh()
+			l.shots++
+		}
+	}
+}
+
+func cpfPlaybook(base string) Playbook {
+	return Playbook{
+		ID: "mock.cpf", Agency: "CPF", Portal: "mock", StartURL: base + "/cpf/", ConfirmFinal: true,
+		RequiredOutputs: []string{"reference_no"},
+		Steps: []Step{
+			{Action: ActHumanAction, Name: "singpass_qr", Prompt: "Scan the QR code with the Singpass app", Selector: "#dashboard"},
+			{Action: ActForEachLine, Steps: []Step{
+				{Action: ActSelect, Selector: "#month", Value: "{{.Data.period}}"},
+				{Action: ActFill, Selector: "#nric", Value: "{{.Line.member_id}}"},
+				{Action: ActFill, Selector: "#ow", Value: "{{.Line.ordinary_wages}}"},
+				{Action: ActFill, Selector: "#aw", Value: "{{.Line.additional_wages}}"},
+				{Action: ActClick, Selector: "#add-line"},
+				{Action: ActWaitVisible, Selector: "#dashboard"},
+			}},
+			{Action: ActClick, Selector: "#review-btn"},
+			{Action: ActAssertText, Value: "{{.Data.lines}} employees"},
+			{Action: ActClick, Selector: "#submit-btn", Final: true},
+			{Action: ActExtract, Selector: "#submission-no", Name: "reference_no"},
+		},
+	}
+}
+
+func TestRunner_QRLoginLinesAndConfirm(t *testing.T) {
+	exe := chromePath(t)
+	portal := mockportal.New()
+	srv := httptest.NewServer(portal.Handler())
+	defer srv.Close()
+	period := time.Now().Format("2006-01")
+	vars := func() Vars {
+		return Vars{Data: map[string]string{"period": period, "lines": "2"}, Lines: []map[string]string{
+			{"member_id": "S1234567D", "employee_no": "E1", "ordinary_wages": "5000.00", "additional_wages": "0.00"},
+			{"member_id": "G1234567X", "employee_no": "E2", "ordinary_wages": "3200.50", "additional_wages": "1000.00"},
+		}}
+	}
+	run := func(confirm string) (*Result, *liveHooks, error) {
+		r := NewRunner()
+		r.ExecPath = exe
+		r.StepTimeout = 10 * time.Second
+		h := &liveHooks{fakeHooks: fakeHooks{answers: map[string]string{"confirm_submit": confirm}}, portal: portal}
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		res, err := r.Run(ctx, cpfPlaybook(srv.URL), vars(), h, Options{})
+		return res, h, err
+	}
+
+	// Not confirmed: nothing is submitted.
+	if _, h, err := run("stop"); err == nil || !strings.Contains(err.Error(), "not confirmed") {
+		t.Fatalf("want not confirmed, got %v\n%s", err, strings.Join(h.logs, "\n"))
+	}
+	if len(portal.CPF) != 0 {
+		t.Fatal("an unconfirmed run must not submit")
+	}
+
+	res, h, err := run("CONFIRM")
+	if err != nil {
+		t.Fatalf("run: %v\n%s", err, strings.Join(h.logs, "\n"))
+	}
+	if res.Outputs["reference_no"] != "CPF00000001" || len(portal.CPF) != 1 {
+		t.Fatalf("outputs %v, portal %+v", res.Outputs, portal.CPF)
+	}
+	got := portal.CPF[0]
+	if got.Month != period || len(got.Lines) != 2 || got.Lines[1] != (mockportal.CPFLine{NRIC: "G1234567X", OW: "3200.50", AW: "1000.00"}) {
+		t.Fatalf("portal received %+v", got)
+	}
+	if h.shots < 1 || strings.Join(h.asked, ",") != "confirm_submit" {
+		t.Fatalf("shots %d asked %v", h.shots, h.asked)
+	}
+}
+
+func TestRunner_PageHintsOnFailure(t *testing.T) {
+	exe := chromePath(t)
+	portal := mockportal.New()
+	srv := httptest.NewServer(portal.Handler())
+	defer srv.Close()
+	r := NewRunner()
+	r.ExecPath = exe
+	r.StepTimeout = 2 * time.Second
+	h := &fakeHooks{}
+	pb := Playbook{ID: "x", StartURL: srv.URL + "/", Steps: []Step{
+		{Action: ActClick, Selector: "#no-such-button"},
+		{Action: ActClick, Selector: "#login-btn", Final: true},
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := r.Run(ctx, pb, Vars{}, h, Options{}); err == nil {
+		t.Fatal("expected failure")
+	}
+	logs := strings.Join(h.logs, "\n")
+	for _, want := range []string{"#username [text]", "#login-btn [submit] \"Log in\""} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("hints lack %q:\n%s", want, logs)
+		}
+	}
+}
+
+func TestPlaybookValidate_Blocks(t *testing.T) {
+	bad := []Playbook{
+		{ID: "x", Steps: []Step{{Action: ActForEachLine}, {Action: ActClick, Selector: "#a", Final: true}}},
+		{ID: "x", Steps: []Step{{Action: ActForEachLine, Steps: []Step{{Action: ActClick, Selector: "#a", Final: true}}}}},
+		{ID: "x", Steps: []Step{{Action: ActHumanAction, Name: "qr"}, {Action: ActClick, Selector: "#a", Final: true}}},
+	}
+	for i, p := range bad {
+		if p.Validate() == nil {
+			t.Errorf("case %d should be invalid", i)
+		}
+	}
+	if err := cpfPlaybook("http://x").Validate(); err != nil {
+		t.Errorf("cpf playbook invalid: %v", err)
+	}
+}

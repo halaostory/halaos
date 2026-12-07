@@ -313,6 +313,8 @@ func profileScanValues() []interface{} {
 		(*string)(nil),   // SgResidency
 		pgtype.Date{},    // SgPrSince
 		(*string)(nil),   // SgShg
+		(*string)(nil),   // SgPassType
+		pgtype.Date{},    // SgPassExpiry
 	}
 }
 

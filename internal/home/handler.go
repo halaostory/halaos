@@ -84,6 +84,8 @@ type Response struct {
 	Registrations *Registrations                 `json:"registrations,omitempty"`
 	AgentRuns     []store.AgentRoutineRun        `json:"agent_runs"`
 	Setup         []SetupStep                    `json:"setup,omitempty"`
+	// WorkPasses are Singapore work passes expiring within 90 days (or expired).
+	WorkPasses []store.ListExpiringSGWorkPassesRow `json:"work_passes,omitempty"`
 }
 
 // Get handles GET /home.
@@ -137,6 +139,11 @@ func (h *Handler) Get(c *gin.Context) {
 			out.Overdue = int(n)
 		}
 		out.Registrations = h.registrations(ctx, comp)
+		if comp.Country == "SGP" {
+			if rows, err := h.q.ListExpiringSGWorkPasses(ctx, store.ListExpiringSGWorkPassesParams{CompanyID: companyID, WithinDays: 90}); err == nil {
+				out.WorkPasses = rows
+			}
+		}
 	}
 	if isAdmin && h.module("payroll") {
 		out.Setup = h.setup(ctx, comp)

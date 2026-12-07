@@ -14,7 +14,7 @@ import (
 
 // UpdateSGProfile sets the Singapore fields CPF and IRAS depend on:
 // NRIC/FIN, residency (citizen / SPR / foreigner), date PR was granted and
-// self-help group fund. The route checks the employee is in the caller's company.
+// self-help group fund, plus the work pass and its expiry for foreigners. The route checks the employee is in the caller's company.
 func (h *Handler) UpdateSGProfile(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
@@ -22,10 +22,12 @@ func (h *Handler) UpdateSGProfile(c *gin.Context) {
 		return
 	}
 	var req struct {
-		NRICFIN   string  `json:"nric_fin"`
-		Residency string  `json:"sg_residency"`
-		PRSince   *string `json:"sg_pr_since"`
-		SHG       string  `json:"sg_shg"`
+		NRICFIN    string  `json:"nric_fin"`
+		Residency  string  `json:"sg_residency"`
+		PRSince    *string `json:"sg_pr_since"`
+		SHG        string  `json:"sg_shg"`
+		PassType   string  `json:"sg_pass_type"`
+		PassExpiry *string `json:"sg_pass_expiry"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request")
@@ -69,10 +71,34 @@ func (h *Handler) UpdateSGProfile(c *gin.Context) {
 		response.BadRequest(c, "Self-help group must be none, cdac, mbmf, sinda or ecf")
 		return
 	}
+	if req.Residency == "citizen" || req.Residency == "spr" {
+		req.PassType, req.PassExpiry = "", nil // citizens and PRs need no work pass
+	}
+	switch req.PassType {
+	case "":
+	case "ep", "spass", "wp", "dp", "ltvp", "pep", "onepass", "other":
+		p.SgPassType = &req.PassType
+	default:
+		response.BadRequest(c, "Work pass must be ep, spass, wp, dp, ltvp, pep, onepass or other")
+		return
+	}
+	if req.PassExpiry != nil && *req.PassExpiry != "" {
+		d, err := time.Parse("2006-01-02", (*req.PassExpiry)[:min(10, len(*req.PassExpiry))])
+		if err != nil {
+			response.BadRequest(c, "Pass expiry must be YYYY-MM-DD")
+			return
+		}
+		p.SgPassExpiry = pgtype.Date{Time: d, Valid: true}
+	}
+	if p.SgPassType != nil && !p.SgPassExpiry.Valid {
+		response.BadRequest(c, "Enter the work pass expiry date so HalaPeople can remind you to renew it")
+		return
+	}
 	if err := h.queries.UpdateEmployeeSGProfile(c.Request.Context(), p); err != nil {
 		h.logger.Error("failed to update SG profile", "error", err)
 		response.InternalError(c, "Failed to update profile")
 		return
 	}
-	response.OK(c, gin.H{"nric_fin": p.NricFin, "sg_residency": p.SgResidency, "sg_shg": p.SgShg, "sg_pr_since": req.PRSince})
+	response.OK(c, gin.H{"nric_fin": p.NricFin, "sg_residency": p.SgResidency, "sg_shg": p.SgShg, "sg_pr_since": req.PRSince,
+		"sg_pass_type": p.SgPassType, "sg_pass_expiry": req.PassExpiry})
 }

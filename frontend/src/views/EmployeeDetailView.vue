@@ -51,7 +51,8 @@ const isSGP = computed(() => companyCountry.value === "SGP");
 // Singapore: NRIC/FIN, residency, PR date and self-help group drive CPF and IR8A.
 const showSG = ref(false);
 const sgSaving = ref(false);
-const sgForm = ref({ nric_fin: "", sg_residency: "citizen", sg_pr_since: null as number | null, sg_shg: "none" });
+const sgForm = ref({ nric_fin: "", sg_residency: "citizen", sg_pr_since: null as number | null, sg_shg: "none", sg_pass_type: null as string | null, sg_pass_expiry: null as number | null });
+const sgPassOptions = computed(() => ["ep", "spass", "wp", "dp", "ltvp", "pep", "onepass", "other"].map((v) => ({ label: t("sg.pass_" + v), value: v })));
 const sgResidencyOptions = computed(() => ["citizen", "spr", "foreigner"].map((v) => ({ label: t("sg.res_" + v), value: v })));
 const sgSHGOptions = computed(() => ["none", "cdac", "mbmf", "sinda", "ecf"].map((v) => ({ label: t("sg.shg_" + v), value: v })));
 function openSG() {
@@ -62,6 +63,8 @@ function openSG() {
     sg_residency: (p.sg_residency as string) || "citizen",
     sg_pr_since: since ? new Date(since.slice(0, 10)).getTime() : null,
     sg_shg: (p.sg_shg as string) || "none",
+    sg_pass_type: (p.sg_pass_type as string) || null,
+    sg_pass_expiry: p.sg_pass_expiry ? new Date(String(p.sg_pass_expiry).slice(0, 10)).getTime() : null,
   };
   showSG.value = true;
 }
@@ -72,6 +75,8 @@ async function saveSG() {
     await employeeAPI.updateSGProfile(Number(route.params.id), {
       nric_fin: f.nric_fin, sg_residency: f.sg_residency, sg_shg: f.sg_shg,
       sg_pr_since: f.sg_residency === "spr" && f.sg_pr_since ? format(new Date(f.sg_pr_since), "yyyy-MM-dd") : null,
+      sg_pass_type: f.sg_residency === "foreigner" ? f.sg_pass_type || "" : "",
+      sg_pass_expiry: f.sg_residency === "foreigner" && f.sg_pass_expiry ? format(new Date(f.sg_pass_expiry), "yyyy-MM-dd") : null,
     });
     const res = (await employeeAPI.getProfile(Number(route.params.id))) as { data: Record<string, unknown> };
     profile.value = res.data || null;
@@ -785,6 +790,9 @@ async function handleAssignSalary() {
               profile?.sg_residency ? t("sg.res_" + profile.sg_residency) : "-"
             }}<span v-if="profile?.sg_residency === 'spr' && profile?.sg_pr_since"> · {{ t("sg.prSince") }} {{ String(profile.sg_pr_since).slice(0, 10) }}</span></NDescriptionsItem>
             <NDescriptionsItem :label="t('sg.shg')">{{ t("sg.shg_" + ((profile?.sg_shg as string) || "none")) }}</NDescriptionsItem>
+            <NDescriptionsItem v-if="profile?.sg_residency === 'foreigner'" :label="t('sg.workPass')">{{
+              profile?.sg_pass_type ? t("sg.pass_" + profile.sg_pass_type) : "-"
+            }}<span v-if="profile?.sg_pass_expiry"> · {{ t("sg.passExpiry") }} {{ String(profile.sg_pass_expiry).slice(0, 10) }}</span></NDescriptionsItem>
           </template>
           <NDescriptionsItem v-else :label="isPHL ? t('employee.tin') : t('country.govId.LKA.tin')">{{
             profile?.tin || "-"
@@ -823,6 +831,10 @@ async function handleAssignSalary() {
           <NFormItem :label="t('sg.residency')"><NSelect v-model:value="sgForm.sg_residency" :options="sgResidencyOptions" /></NFormItem>
           <NFormItem v-if="sgForm.sg_residency === 'spr'" :label="t('sg.prSince')"><NDatePicker v-model:value="sgForm.sg_pr_since" type="date" /></NFormItem>
           <NFormItem :label="t('sg.shg')"><NSelect v-model:value="sgForm.sg_shg" :options="sgSHGOptions" /></NFormItem>
+          <template v-if="sgForm.sg_residency === 'foreigner'">
+            <NFormItem :label="t('sg.workPass')"><NSelect v-model:value="sgForm.sg_pass_type" :options="sgPassOptions" clearable /></NFormItem>
+            <NFormItem v-if="sgForm.sg_pass_type" :label="t('sg.passExpiry')"><NDatePicker v-model:value="sgForm.sg_pass_expiry" type="date" /></NFormItem>
+          </template>
         </NForm>
         <div style="font-size: 12px; opacity: .7; margin-bottom: 12px">{{ t("sg.editHint") }}</div>
         <NSpace justify="end">

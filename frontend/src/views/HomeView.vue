@@ -31,6 +31,7 @@ interface HomeData {
   registrations?: { country: string; active: number; total: number; counts: Record<string, number>; agencies: Agency[] }
   agent_runs: Run[]
   setup?: { key: string; done: boolean; optional?: boolean; detail?: string; link: string }[]
+  work_passes?: { employee_id: number; employee_no: string; first_name: string; last_name: string; sg_pass_type: string | null; sg_pass_expiry: string }[]
 }
 
 const { t } = useI18n()
@@ -313,6 +314,24 @@ onMounted(load)
                     {{ t('home.employeesWithId') }}
                   </NTooltip>
                   <NTag size="small" round :type="statusTone[a.status] || 'default'">{{ t('home.reg_' + a.status) }}</NTag>
+                </li>
+              </ul>
+            </section>
+
+            <!-- Singapore work passes -->
+            <section v-if="auth.isAdmin && data.work_passes?.length" class="panel">
+              <div class="panel-head">
+                <h2>{{ t('home.workPasses') }}</h2>
+              </div>
+              <ul class="rows">
+                <li v-for="w in data.work_passes" :key="w.employee_id" class="row clickable" @click="router.push(`/employees/${w.employee_id}`)">
+                  <div class="row-main">
+                    <div class="row-title">{{ w.first_name }} {{ w.last_name }}</div>
+                    <div class="row-sub">{{ t('sg.pass_' + (w.sg_pass_type || 'other')) }} · {{ format(new Date(w.sg_pass_expiry), 'MMM d, yyyy') }}</div>
+                  </div>
+                  <NTag size="small" round :type="differenceInCalendarDays(new Date(w.sg_pass_expiry), new Date()) <= 30 ? 'error' : 'warning'">
+                    {{ differenceInCalendarDays(new Date(w.sg_pass_expiry), new Date()) < 0 ? t('home.passExpired') : t('home.passExpiresIn', { n: differenceInCalendarDays(new Date(w.sg_pass_expiry), new Date()) }) }}
+                  </NTag>
                 </li>
               </ul>
             </section>

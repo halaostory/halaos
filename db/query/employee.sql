@@ -236,8 +236,19 @@ ORDER BY e.last_name, e.first_name;
 
 -- name: UpdateEmployeeSGProfile :exec
 -- Singapore fields; the profile row is created if missing.
-INSERT INTO employee_profiles (employee_id, nric_fin, sg_residency, sg_pr_since, sg_shg)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO employee_profiles (employee_id, nric_fin, sg_residency, sg_pr_since, sg_shg, sg_pass_type, sg_pass_expiry)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (employee_id) DO UPDATE SET
     nric_fin = EXCLUDED.nric_fin, sg_residency = EXCLUDED.sg_residency,
-    sg_pr_since = EXCLUDED.sg_pr_since, sg_shg = EXCLUDED.sg_shg, updated_at = NOW();
+    sg_pr_since = EXCLUDED.sg_pr_since, sg_shg = EXCLUDED.sg_shg,
+    sg_pass_type = EXCLUDED.sg_pass_type, sg_pass_expiry = EXCLUDED.sg_pass_expiry, updated_at = NOW();
+
+-- name: ListExpiringSGWorkPasses :many
+-- Active employees whose Singapore work pass expires within the window (or already has).
+SELECT e.id AS employee_id, e.employee_no, e.first_name, e.last_name, p.sg_pass_type, p.sg_pass_expiry
+FROM employees e
+JOIN employee_profiles p ON p.employee_id = e.id
+WHERE e.company_id = $1 AND e.status IN ('active', 'probationary')
+  AND p.sg_pass_expiry IS NOT NULL
+  AND p.sg_pass_expiry <= CURRENT_DATE + sqlc.arg(within_days)::int
+ORDER BY p.sg_pass_expiry;

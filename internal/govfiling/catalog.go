@@ -224,14 +224,15 @@ var catalog = map[string]FormSpec{
 	"cpf_contribution": {
 		Code: "cpf_contribution", Country: "SGP", Agency: "CPF", Frequency: "monthly",
 		Name:     "CPF monthly contribution submission",
-		Channels: []Channel{ChannelManual}, Portal: "cpf_ezpay", PortalURL: "https://www.cpf.gov.sg/employer",
+		Channels: []Channel{ChannelBrowser, ChannelManual}, Portal: "cpf_ezpay", PortalURL: "https://www.cpf.gov.sg/employer",
 		FileFormat: "CPF contribution details (CSV)",
 		Steps: []string{
 			"Log in to CPF EZPay (employer) with Singpass (Corppass).",
 			"Enter each employee's ordinary and additional wages, CPF, SDL and self-help group amounts from this list, or prepare an FTP file from it.",
 			"Submit and pay by the 14th of the following month, then record the submission number here.",
 		},
-		Notes: "Contributions are due at the end of the month; late payment interest is charged from the 15th.",
+		Notes: "Contributions are due at the end of the month; late payment interest is charged from the 15th. " +
+			"Browser assist: once a company playbook is recorded and verified, the agent opens EZPay, shows the Singpass QR code for a person to scan, enters each employee and stops for confirmation before submitting.",
 	},
 	// ── United States ────────────────────────────────────────────────────
 	"irs_941": {

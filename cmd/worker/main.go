@@ -118,6 +118,7 @@ func main() {
 	govSvc.SetPolicy(routineEngine.Policy)
 	alertSvc := alerts.NewServiceFromKey(queries, cfg.Integration.EncryptionKey, logger, cfg.Resend.BaseURL)
 	routineEngine.SetNotifier(alertSvc)
+	govSvc.SetNotifier(alertSvc) // pings the team chat when a run needs a person (QR scan, OTP, confirm)
 	go func() {
 		ticker := time.NewTicker(10 * time.Second)
 		defer ticker.Stop()

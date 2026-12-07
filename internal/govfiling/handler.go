@@ -58,6 +58,7 @@ func (h *Handler) RegisterRoutes(protected *gin.RouterGroup) {
 	g.POST("/human-requests/:id/answer", h.AnswerHuman)
 	g.GET("/human-requests/:id/screenshot", h.HumanScreenshot)
 	g.GET("/playbooks", h.ListPlaybooks)
+	g.GET("/playbook-templates/:form_code", h.PlaybookTemplate)
 	g.POST("/playbooks", h.SavePlaybook)
 	g.POST("/playbooks/:id/verify", h.VerifyPlaybook)
 	g.DELETE("/playbooks/:id", h.DeletePlaybook)
@@ -458,6 +459,17 @@ func (h *Handler) VerifyPlaybook(c *gin.Context) {
 	}
 	_ = c.ShouldBindJSON(&req)
 	companyID, uid := auth.GetCompanyID(c), auth.GetUserID(c)
+	if req.Verified {
+		pb, err := h.q.GetGovPlaybook(c.Request.Context(), store.GetGovPlaybookParams{ID: v, CompanyID: &companyID})
+		if err != nil {
+			h.fail(c, err)
+			return
+		}
+		if hasPlaceholders(pb.Definition) {
+			response.BadRequest(c, "Some selectors are still template placeholders ("+TemplateNeedsRecording+" …). Record them against the live portal and do a dry run first.")
+			return
+		}
+	}
 	row, err := h.q.VerifyGovPlaybook(c.Request.Context(), store.VerifyGovPlaybookParams{ID: v, CompanyID: &companyID, Verified: req.Verified, VerifiedBy: &uid})
 	if err != nil {
 		h.fail(c, err)

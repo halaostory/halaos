@@ -110,4 +110,4 @@ Legend: ✅ shipped · 🟡 partial · ⬜ not yet · — not applicable
 
 ## Next up
 
-1. Malaysia (EPF, SOCSO, EIS, PCB) payroll and filings. Singapore payroll, CPF and IR8A shipped — see `docs/singapore.md` for what is still manual (CPF submission, Appendix 8A/8B, Myinfo).
+1. Malaysia (EPF, SOCSO, EIS, PCB) payroll and filings. Singapore payroll, CPF and IR8A shipped — see `docs/singapore.md` for what is still manual (Appendix 8A/8B, Myinfo prefill pending Singpass approval). CPF EZPay submission runs as a browser assist (Singpass QR hand-off, confirm before submit) once a company records its playbook; work pass expiry reminders shipped.
