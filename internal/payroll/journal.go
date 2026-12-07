@@ -40,10 +40,11 @@ const (
 	AcctPagIBIG        = "pagibig_payable"
 	AcctOtherDeduction = "other_deductions_payable"
 	AcctNetPay         = "salaries_payable"
+	AcctCPF            = "cpf_payable" // Singapore: CPF, SDL and self-help group funds, all paid to CPF Board
 )
 
 // JournalRoles lists the roles in display order.
-var JournalRoles = []string{AcctSalaries, AcctEmployerContr, AcctWithholding, AcctSSS, AcctPhilHealth, AcctPagIBIG, AcctOtherDeduction, AcctNetPay}
+var JournalRoles = []string{AcctSalaries, AcctEmployerContr, AcctWithholding, AcctSSS, AcctPhilHealth, AcctPagIBIG, AcctCPF, AcctOtherDeduction, AcctNetPay}
 
 // DefaultGLAccounts is a Philippine starter chart; companies remap it.
 var DefaultGLAccounts = map[string]GLAccount{
@@ -55,6 +56,7 @@ var DefaultGLAccounts = map[string]GLAccount{
 	AcctPagIBIG:        {"2140", "Pag-IBIG Contributions Payable"},
 	AcctOtherDeduction: {"2190", "Other Payroll Deductions Payable"},
 	AcctNetPay:         {"2100", "Salaries Payable"},
+	AcctCPF:            {"2150", "CPF Board Payable (CPF, SDL, SHG)"},
 }
 
 // JournalLine is one debit or credit.
@@ -94,7 +96,9 @@ func BuildJournal(t store.GetPayrollRunJournalTotalsRow, accounts map[string]GLA
 	gross, net, wtax := round2(t.Gross), round2(t.Net), round2(t.Wtax)
 	// Whatever the employee had deducted beyond tax and statutory shares
 	// (loans, benefits, cash advances) is owed to someone else.
-	other := round2(gross - net - wtax - t.SssEe - t.PhilhealthEe - t.PagibigEe)
+	other := round2(gross - net - wtax - t.SssEe - t.PhilhealthEe - t.PagibigEe - t.CpfEe - t.Shg)
+	sgER := round2(t.CpfEr + t.Sdl)
+	cpf := round2(t.CpfEe + t.CpfEr + t.Sdl + t.Shg)
 	period := t.PeriodStart.Format("Jan 2") + "–" + t.PeriodEnd.Format("Jan 2, 2006")
 	j := Journal{
 		RunID: t.ID, Number: fmt.Sprintf("PR-%d", t.ID), Date: t.PayDate.Format("2006-01-02"), Currency: currency,
@@ -113,10 +117,12 @@ func BuildJournal(t store.GetPayrollRunJournalTotalsRow, accounts map[string]GLA
 		other = 0
 	}
 	add(AcctEmployerContr, "Employer SSS/EC, PhilHealth, Pag-IBIG", er, 0)
+	add(AcctEmployerContr, "Employer CPF and Skills Development Levy", sgER, 0)
 	add(AcctWithholding, "Withholding tax on compensation", 0, wtax)
 	add(AcctSSS, "SSS (employee + employer + EC)", 0, sss)
 	add(AcctPhilHealth, "PhilHealth (employee + employer)", 0, ph)
 	add(AcctPagIBIG, "Pag-IBIG (employee + employer)", 0, pi)
+	add(AcctCPF, "CPF (employee + employer), SDL and self-help group funds", 0, cpf)
 	add(AcctOtherDeduction, "Loans, benefits and other deductions", 0, other)
 	add(AcctNetPay, "Net pay", 0, net)
 	for _, l := range j.Lines {

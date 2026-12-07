@@ -181,6 +181,23 @@ func (h *Handler) registrations(ctx context.Context, comp store.Company) *Regist
 			ag.Status, ag.Detail = agencyStatus(ag, open[a.code])
 			reg.Agencies = append(reg.Agencies, ag)
 		}
+	case "SGP":
+		cov, _ := h.q.HomeSGIDCoverage(ctx, comp.ID)
+		for _, a := range []struct {
+			code, name string
+			no         *string
+			covered    int32
+		}{
+			{"IRAS", "IRAS", comp.Uen, cov.Nric},
+			{"CPF", "CPF Board", comp.CpfCsn, cov.CpfReady},
+		} {
+			ag := Agency{Code: a.code, Name: a.name, Registered: int(a.covered), Employees: int(cov.Total), Link: "/gov-filings"}
+			if a.no != nil {
+				ag.EmployerNo = strings.TrimSpace(*a.no)
+			}
+			ag.Status, ag.Detail = agencyStatus(ag, open[a.code])
+			reg.Agencies = append(reg.Agencies, ag)
+		}
 	case "USA":
 		nums, _ := h.q.HomeRegistrationNumbers(ctx, comp.ID)
 		for _, n := range nums {
@@ -249,7 +266,10 @@ func (h *Handler) setup(ctx context.Context, comp store.Company) []SetupStep {
 		return nil
 	}
 	steps := []SetupStep{
-		{Key: "company", Done: filled(comp.LegalName) && filled(comp.Tin) && (comp.Country != "PHL" || filled(comp.BirRdo)), Link: "/settings"},
+		{Key: "company", Done: filled(comp.LegalName) && (filled(comp.Tin) || comp.Country == "SGP") && (comp.Country != "PHL" || filled(comp.BirRdo)) && (comp.Country != "SGP" || filled(comp.Uen)), Link: "/settings"},
+	}
+	if comp.Country == "SGP" {
+		steps = append(steps, SetupStep{Key: "agencies_sg", Done: filled(comp.CpfCsn), Link: "/settings"})
 	}
 	if comp.Country == "PHL" {
 		steps = append(steps, SetupStep{Key: "agencies", Done: filled(comp.SssErNo) && filled(comp.PhilhealthErNo) && filled(comp.PagibigErNo), Link: "/settings"})
@@ -267,6 +287,12 @@ func (h *Handler) setup(ctx context.Context, comp store.Company) []SetupStep {
 				missing = max(missing, int(cov.Total-n))
 			}
 			steps = append(steps, SetupStep{Key: "gov_ids", Done: cov.Total > 0 && missing == 0, Detail: strconv.Itoa(missing), Link: "/employees"})
+		}
+	}
+	if comp.Country == "SGP" {
+		if cov, err := h.q.HomeSGIDCoverage(ctx, comp.ID); err == nil {
+			missing := int(cov.Total - cov.CpfReady)
+			steps = append(steps, SetupStep{Key: "gov_ids_sg", Done: cov.Total > 0 && missing == 0, Detail: strconv.Itoa(missing), Link: "/employees"})
 		}
 	}
 	steps = append(steps,

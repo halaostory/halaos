@@ -616,6 +616,8 @@ type Company struct {
 	ContactPerson   *string   `json:"contact_person"`
 	ContactEmail    *string   `json:"contact_email"`
 	ContactPhone    *string   `json:"contact_phone"`
+	Uen             *string   `json:"uen"`
+	CpfCsn          *string   `json:"cpf_csn"`
 }
 
 type CompanyDevice struct {
@@ -1087,6 +1089,10 @@ type EmployeeProfile struct {
 	W4OtherIncome           pgtype.Numeric `json:"w4_other_income"`
 	W4Deductions            pgtype.Numeric `json:"w4_deductions"`
 	StateAllowances         *int32         `json:"state_allowances"`
+	NricFin                 *string        `json:"nric_fin"`
+	SgResidency             *string        `json:"sg_residency"`
+	SgPrSince               pgtype.Date    `json:"sg_pr_since"`
+	SgShg                   *string        `json:"sg_shg"`
 }
 
 type EmployeeRiskScore struct {
@@ -2062,6 +2068,12 @@ type PayrollItem struct {
 	Futa               pgtype.Numeric  `json:"futa"`
 	Sui                pgtype.Numeric  `json:"sui"`
 	PretaxDeductions   pgtype.Numeric  `json:"pretax_deductions"`
+	CpfOw              pgtype.Numeric  `json:"cpf_ow"`
+	CpfAw              pgtype.Numeric  `json:"cpf_aw"`
+	CpfEe              pgtype.Numeric  `json:"cpf_ee"`
+	CpfEr              pgtype.Numeric  `json:"cpf_er"`
+	Sdl                pgtype.Numeric  `json:"sdl"`
+	Shg                pgtype.Numeric  `json:"shg"`
 }
 
 type PayrollRun struct {

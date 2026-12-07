@@ -552,6 +552,8 @@ func companyScanValues(id int64, name, country, timezone, currency string) []int
 		(*string)(nil), // ContactPerson
 		(*string)(nil), // ContactEmail
 		(*string)(nil), // ContactPhone
+		(*string)(nil), // Uen
+		(*string)(nil), // CpfCsn
 	}
 }
 

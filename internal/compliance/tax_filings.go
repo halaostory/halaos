@@ -137,10 +137,21 @@ func (h *Handler) GenerateAnnualFilings(c *gin.Context) {
 		response.BadRequest(c, "Year is required")
 		return
 	}
-	err := h.queries.GenerateAnnualFilings(c.Request.Context(), store.GenerateAnnualFilingsParams{
-		CompanyID:  companyID,
-		PeriodYear: req.Year,
-	})
+	ctx := c.Request.Context()
+	var err error
+	country := "PHL"
+	if comp, cerr := h.queries.GetCompanyByID(ctx, companyID); cerr == nil {
+		country = comp.Country
+	}
+	switch country {
+	case "PHL":
+		err = h.queries.GenerateAnnualFilings(ctx, store.GenerateAnnualFilingsParams{CompanyID: companyID, PeriodYear: req.Year})
+	case "SGP":
+		err = h.queries.GenerateSGFilings(ctx, store.GenerateSGFilingsParams{CompanyID: companyID, PeriodYear: req.Year})
+	default:
+		response.BadRequest(c, "No filing calendar for this country yet")
+		return
+	}
 	if err != nil {
 		response.InternalError(c, "Failed to generate annual filings")
 		return

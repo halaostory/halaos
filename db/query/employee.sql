@@ -233,3 +233,11 @@ LEFT JOIN departments d ON d.id = e.department_id
 LEFT JOIN positions p ON p.id = e.position_id
 WHERE e.company_id = $1
 ORDER BY e.last_name, e.first_name;
+
+-- name: UpdateEmployeeSGProfile :exec
+-- Singapore fields; the profile row is created if missing.
+INSERT INTO employee_profiles (employee_id, nric_fin, sg_residency, sg_pr_since, sg_shg)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (employee_id) DO UPDATE SET
+    nric_fin = EXCLUDED.nric_fin, sg_residency = EXCLUDED.sg_residency,
+    sg_pr_since = EXCLUDED.sg_pr_since, sg_shg = EXCLUDED.sg_shg, updated_at = NOW();

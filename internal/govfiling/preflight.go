@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/halaostory/halaos/internal/sgid"
 	"math"
 	"strings"
 	"time"
@@ -61,7 +62,12 @@ var employerIDFor = map[string][2]string{
 	"bir_1902":             {"tin", "company TIN"},
 	"bir_0619e":            {"tin", "company TIN"},
 	"bir_1601eq":           {"tin", "company TIN"},
+	"cpf_contribution":     {"cpf_csn", "CPF Submission Number (CSN)"},
+	"iras_ir8a":            {"uen", "company UEN"},
 }
+
+// sgForms identify employees by NRIC/FIN (letters included).
+var sgForms = map[string]bool{"cpf_contribution": true, "iras_ir8a": true}
 
 // expected digit counts for member IDs (min, max)
 var memberIDDigits = map[string][2]int{
@@ -112,6 +118,15 @@ func RunRules(in RuleInput) *Preflight {
 				continue // e.g. BIR 1902 lists exactly the employees without a TIN
 			}
 			id := digits(l.MemberID)
+			if sgForms[in.Spec.Code] {
+				id = sgid.Normalize(l.MemberID)
+				if id != "" && !sgid.ValidNRIC(id) {
+					p.add("error", "member_id_format", fmt.Sprintf("%s: NRIC/FIN %q fails its check letter.", l.Name, l.MemberID))
+				}
+				if in.Spec.Code == "cpf_contribution" && l.Fields["residency"] == "" {
+					p.add("warning", "sg_residency_missing", fmt.Sprintf("%s has no residency status on file, so CPF was worked out at citizen rates. Record citizen, PR (with PR date) or foreigner on the employee.", l.Name))
+				}
+			}
 			if id == "" {
 				missing = append(missing, l.Name)
 				continue

@@ -73,12 +73,12 @@ type Country struct {
 var countries = map[Edition][]Country{
 	Suite: {
 		{"PHL", "Philippines", "live"}, {"LKA", "Sri Lanka", "live"}, {"USA", "United States", "live"},
-		{"SGP", "Singapore", "coming_soon"}, {"IDN", "Indonesia", "coming_soon"},
+		{"SGP", "Singapore", "live"}, {"IDN", "Indonesia", "coming_soon"},
 	},
 	// Only markets with a complete payroll + statutory filing engine are "live".
 	People: {
 		{"PHL", "Philippines", "live"},
-		{"SGP", "Singapore", "coming_soon"}, {"MYS", "Malaysia", "coming_soon"},
+		{"SGP", "Singapore", "live"}, {"MYS", "Malaysia", "coming_soon"},
 		{"IDN", "Indonesia", "coming_soon"}, {"VNM", "Vietnam", "coming_soon"}, {"THA", "Thailand", "coming_soon"},
 	},
 }

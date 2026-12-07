@@ -207,25 +207,26 @@ var catalog = map[string]FormSpec{
 	"iras_ir8a": {
 		Code: "iras_ir8a", Country: "SGP", Agency: "IRAS", Frequency: "annual",
 		Name:     "IRAS IR8A employment income (Auto-Inclusion Scheme)",
-		Channels: []Channel{ChannelManual, ChannelAPI}, Portal: "iras_ais_api",
-		FileFormat: "AIS API JSON",
+		Channels: []Channel{ChannelManual}, Portal: "iras_ais", PortalURL: "https://mytax.iras.gov.sg",
+		FileFormat: "IR8A data (CSV)",
 		Steps: []string{
-			"Authorise HalaPeople with CorpPass when prompted (IRAS requires a CorpPass login for each submission).",
-			"HalaPeople submits IR8A records through the IRAS AIS API and stores the acknowledgement.",
-			"Deadline: 1 March (IRAS encourages submission by 10 February).",
+			"Check each employee's NRIC/FIN, salary, bonus, CPF and donations against payroll.",
+			"Log in to myTax Portal with Singpass (Corppass) → Employment Income Records, and key in or upload the records for each employee.",
+			"Submit by 1 March and record the acknowledgement number here. Give each employee their IR8A by 1 March.",
 		},
-		Notes: "Requires an IRAS API subscription (Submission of Employment Income Records, CorpPass).",
+		Notes: "Employers with 5 or more employees (or who received a notice) must submit under the Auto-Inclusion Scheme. Benefits-in-kind (Appendix 8A) and IR8S are not generated yet.",
 	},
 	"cpf_contribution": {
 		Code: "cpf_contribution", Country: "SGP", Agency: "CPF", Frequency: "monthly",
 		Name:     "CPF monthly contribution submission",
 		Channels: []Channel{ChannelManual}, Portal: "cpf_ezpay", PortalURL: "https://www.cpf.gov.sg/employer",
-		FileFormat: "CPF FTP file",
+		FileFormat: "CPF contribution details (CSV)",
 		Steps: []string{
-			"Log in to CPF EZPay with CorpPass.",
-			"Upload the contribution file, review and submit before the 14th.",
-			"Record the submission reference in HalaPeople.",
+			"Log in to CPF EZPay (employer) with Singpass (Corppass).",
+			"Enter each employee's ordinary and additional wages, CPF, SDL and self-help group amounts from this list, or prepare an FTP file from it.",
+			"Submit and pay by the 14th of the following month, then record the submission number here.",
 		},
+		Notes: "Contributions are due at the end of the month; late payment interest is charged from the 15th.",
 	},
 	// ── United States ────────────────────────────────────────────────────
 	"irs_941": {

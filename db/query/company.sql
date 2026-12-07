@@ -34,6 +34,8 @@ UPDATE companies SET
     contact_person = COALESCE($20, contact_person),
     contact_email = COALESCE($21, contact_email),
     contact_phone = COALESCE($22, contact_phone),
+    uen = COALESCE(sqlc.narg(uen), uen),
+    cpf_csn = COALESCE(sqlc.narg(cpf_csn), cpf_csn),
     updated_at = NOW()
 WHERE id = $1
 RETURNING *;

@@ -120,3 +120,13 @@ FROM (
     FROM gov_notices n WHERE n.company_id = $1 AND n.agency <> ''
 ) x
 ORDER BY x.agency, x.at DESC;
+
+-- name: HomeSGIDCoverage :one
+-- Singapore: employees with an NRIC/FIN (IRAS) and with residency recorded (CPF).
+SELECT
+    COUNT(*)::int AS total,
+    COUNT(*) FILTER (WHERE COALESCE(ep.nric_fin, '') <> '')::int AS nric,
+    COUNT(*) FILTER (WHERE COALESCE(ep.nric_fin, '') <> '' AND ep.sg_residency IS NOT NULL)::int AS cpf_ready
+FROM employees e
+LEFT JOIN employee_profiles ep ON ep.employee_id = e.id
+WHERE e.company_id = $1 AND e.status IN ('active', 'probationary');

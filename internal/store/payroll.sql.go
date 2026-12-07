@@ -135,12 +135,14 @@ INSERT INTO payroll_items (
     late_deduction, undertime_deduction, holiday_pay, night_diff, bonus_pay,
     federal_tax, social_security_ee, social_security_er,
     medicare_ee, medicare_er, additional_medicare,
-    state_tax, state_disability, futa, sui, pretax_deductions
+    state_tax, state_disability, futa, sui, pretax_deductions,
+    cpf_ow, cpf_aw, cpf_ee, cpf_er, sdl, shg
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
     $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
-    $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35
-) RETURNING id, run_id, employee_id, basic_pay, gross_pay, taxable_income, total_deductions, net_pay, sss_ee, sss_er, sss_ec, philhealth_ee, philhealth_er, pagibig_ee, pagibig_er, withholding_tax, breakdown, work_days, hours_worked, ot_hours, late_deduction, undertime_deduction, holiday_pay, night_diff, created_at, bonus_pay, federal_tax, social_security_ee, social_security_er, medicare_ee, medicare_er, additional_medicare, state_tax, state_disability, futa, sui, pretax_deductions
+    $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35,
+    $36, $37, $38, $39, $40, $41
+) RETURNING id, run_id, employee_id, basic_pay, gross_pay, taxable_income, total_deductions, net_pay, sss_ee, sss_er, sss_ec, philhealth_ee, philhealth_er, pagibig_ee, pagibig_er, withholding_tax, breakdown, work_days, hours_worked, ot_hours, late_deduction, undertime_deduction, holiday_pay, night_diff, created_at, bonus_pay, federal_tax, social_security_ee, social_security_er, medicare_ee, medicare_er, additional_medicare, state_tax, state_disability, futa, sui, pretax_deductions, cpf_ow, cpf_aw, cpf_ee, cpf_er, sdl, shg
 `
 
 type CreatePayrollItemParams struct {
@@ -179,6 +181,12 @@ type CreatePayrollItemParams struct {
 	Futa               pgtype.Numeric  `json:"futa"`
 	Sui                pgtype.Numeric  `json:"sui"`
 	PretaxDeductions   pgtype.Numeric  `json:"pretax_deductions"`
+	CpfOw              pgtype.Numeric  `json:"cpf_ow"`
+	CpfAw              pgtype.Numeric  `json:"cpf_aw"`
+	CpfEe              pgtype.Numeric  `json:"cpf_ee"`
+	CpfEr              pgtype.Numeric  `json:"cpf_er"`
+	Sdl                pgtype.Numeric  `json:"sdl"`
+	Shg                pgtype.Numeric  `json:"shg"`
 }
 
 func (q *Queries) CreatePayrollItem(ctx context.Context, arg CreatePayrollItemParams) (PayrollItem, error) {
@@ -218,6 +226,12 @@ func (q *Queries) CreatePayrollItem(ctx context.Context, arg CreatePayrollItemPa
 		arg.Futa,
 		arg.Sui,
 		arg.PretaxDeductions,
+		arg.CpfOw,
+		arg.CpfAw,
+		arg.CpfEe,
+		arg.CpfEr,
+		arg.Sdl,
+		arg.Shg,
 	)
 	var i PayrollItem
 	err := row.Scan(
@@ -258,6 +272,12 @@ func (q *Queries) CreatePayrollItem(ctx context.Context, arg CreatePayrollItemPa
 		&i.Futa,
 		&i.Sui,
 		&i.PretaxDeductions,
+		&i.CpfOw,
+		&i.CpfAw,
+		&i.CpfEe,
+		&i.CpfEr,
+		&i.Sdl,
+		&i.Shg,
 	)
 	return i, err
 }
@@ -484,7 +504,7 @@ func (q *Queries) GetCurrentSalary(ctx context.Context, arg GetCurrentSalaryPara
 }
 
 const getEmployeePayrollHistory = `-- name: GetEmployeePayrollHistory :many
-SELECT pi.id, pi.run_id, pi.employee_id, pi.basic_pay, pi.gross_pay, pi.taxable_income, pi.total_deductions, pi.net_pay, pi.sss_ee, pi.sss_er, pi.sss_ec, pi.philhealth_ee, pi.philhealth_er, pi.pagibig_ee, pi.pagibig_er, pi.withholding_tax, pi.breakdown, pi.work_days, pi.hours_worked, pi.ot_hours, pi.late_deduction, pi.undertime_deduction, pi.holiday_pay, pi.night_diff, pi.created_at, pi.bonus_pay, pi.federal_tax, pi.social_security_ee, pi.social_security_er, pi.medicare_ee, pi.medicare_er, pi.additional_medicare, pi.state_tax, pi.state_disability, pi.futa, pi.sui, pi.pretax_deductions, pr.cycle_id, pc.name as cycle_name, pc.period_start, pc.period_end
+SELECT pi.id, pi.run_id, pi.employee_id, pi.basic_pay, pi.gross_pay, pi.taxable_income, pi.total_deductions, pi.net_pay, pi.sss_ee, pi.sss_er, pi.sss_ec, pi.philhealth_ee, pi.philhealth_er, pi.pagibig_ee, pi.pagibig_er, pi.withholding_tax, pi.breakdown, pi.work_days, pi.hours_worked, pi.ot_hours, pi.late_deduction, pi.undertime_deduction, pi.holiday_pay, pi.night_diff, pi.created_at, pi.bonus_pay, pi.federal_tax, pi.social_security_ee, pi.social_security_er, pi.medicare_ee, pi.medicare_er, pi.additional_medicare, pi.state_tax, pi.state_disability, pi.futa, pi.sui, pi.pretax_deductions, pi.cpf_ow, pi.cpf_aw, pi.cpf_ee, pi.cpf_er, pi.sdl, pi.shg, pr.cycle_id, pc.name as cycle_name, pc.period_start, pc.period_end
 FROM payroll_items pi
 JOIN payroll_runs pr ON pr.id = pi.run_id
 JOIN payroll_cycles pc ON pc.id = pr.cycle_id
@@ -537,6 +557,12 @@ type GetEmployeePayrollHistoryRow struct {
 	Futa               pgtype.Numeric  `json:"futa"`
 	Sui                pgtype.Numeric  `json:"sui"`
 	PretaxDeductions   pgtype.Numeric  `json:"pretax_deductions"`
+	CpfOw              pgtype.Numeric  `json:"cpf_ow"`
+	CpfAw              pgtype.Numeric  `json:"cpf_aw"`
+	CpfEe              pgtype.Numeric  `json:"cpf_ee"`
+	CpfEr              pgtype.Numeric  `json:"cpf_er"`
+	Sdl                pgtype.Numeric  `json:"sdl"`
+	Shg                pgtype.Numeric  `json:"shg"`
 	CycleID            int64           `json:"cycle_id"`
 	CycleName          string          `json:"cycle_name"`
 	PeriodStart        time.Time       `json:"period_start"`
@@ -590,6 +616,12 @@ func (q *Queries) GetEmployeePayrollHistory(ctx context.Context, arg GetEmployee
 			&i.Futa,
 			&i.Sui,
 			&i.PretaxDeductions,
+			&i.CpfOw,
+			&i.CpfAw,
+			&i.CpfEe,
+			&i.CpfEr,
+			&i.Sdl,
+			&i.Shg,
 			&i.CycleID,
 			&i.CycleName,
 			&i.PeriodStart,
@@ -754,7 +786,7 @@ func (q *Queries) GetPayrollItemsForAccounting(ctx context.Context, runID int64)
 }
 
 const getPayrollItemsForRun = `-- name: GetPayrollItemsForRun :many
-SELECT pi.id, pi.run_id, pi.employee_id, pi.basic_pay, pi.gross_pay, pi.taxable_income, pi.total_deductions, pi.net_pay, pi.sss_ee, pi.sss_er, pi.sss_ec, pi.philhealth_ee, pi.philhealth_er, pi.pagibig_ee, pi.pagibig_er, pi.withholding_tax, pi.breakdown, pi.work_days, pi.hours_worked, pi.ot_hours, pi.late_deduction, pi.undertime_deduction, pi.holiday_pay, pi.night_diff, pi.created_at, pi.bonus_pay, pi.federal_tax, pi.social_security_ee, pi.social_security_er, pi.medicare_ee, pi.medicare_er, pi.additional_medicare, pi.state_tax, pi.state_disability, pi.futa, pi.sui, pi.pretax_deductions, e.employee_no, e.first_name, e.last_name
+SELECT pi.id, pi.run_id, pi.employee_id, pi.basic_pay, pi.gross_pay, pi.taxable_income, pi.total_deductions, pi.net_pay, pi.sss_ee, pi.sss_er, pi.sss_ec, pi.philhealth_ee, pi.philhealth_er, pi.pagibig_ee, pi.pagibig_er, pi.withholding_tax, pi.breakdown, pi.work_days, pi.hours_worked, pi.ot_hours, pi.late_deduction, pi.undertime_deduction, pi.holiday_pay, pi.night_diff, pi.created_at, pi.bonus_pay, pi.federal_tax, pi.social_security_ee, pi.social_security_er, pi.medicare_ee, pi.medicare_er, pi.additional_medicare, pi.state_tax, pi.state_disability, pi.futa, pi.sui, pi.pretax_deductions, pi.cpf_ow, pi.cpf_aw, pi.cpf_ee, pi.cpf_er, pi.sdl, pi.shg, e.employee_no, e.first_name, e.last_name
 FROM payroll_items pi
 JOIN employees e ON e.id = pi.employee_id
 WHERE pi.run_id = $1
@@ -799,6 +831,12 @@ type GetPayrollItemsForRunRow struct {
 	Futa               pgtype.Numeric  `json:"futa"`
 	Sui                pgtype.Numeric  `json:"sui"`
 	PretaxDeductions   pgtype.Numeric  `json:"pretax_deductions"`
+	CpfOw              pgtype.Numeric  `json:"cpf_ow"`
+	CpfAw              pgtype.Numeric  `json:"cpf_aw"`
+	CpfEe              pgtype.Numeric  `json:"cpf_ee"`
+	CpfEr              pgtype.Numeric  `json:"cpf_er"`
+	Sdl                pgtype.Numeric  `json:"sdl"`
+	Shg                pgtype.Numeric  `json:"shg"`
 	EmployeeNo         string          `json:"employee_no"`
 	FirstName          string          `json:"first_name"`
 	LastName           string          `json:"last_name"`
@@ -851,6 +889,12 @@ func (q *Queries) GetPayrollItemsForRun(ctx context.Context, runID int64) ([]Get
 			&i.Futa,
 			&i.Sui,
 			&i.PretaxDeductions,
+			&i.CpfOw,
+			&i.CpfAw,
+			&i.CpfEe,
+			&i.CpfEr,
+			&i.Sdl,
+			&i.Shg,
 			&i.EmployeeNo,
 			&i.FirstName,
 			&i.LastName,
@@ -927,6 +971,68 @@ func (q *Queries) GetPayslip(ctx context.Context, arg GetPayslipParams) (Payslip
 		&i.PdfPath,
 		&i.ViewedAt,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getSGCPFToDate = `-- name: GetSGCPFToDate :one
+SELECT
+    COALESCE(SUM(pi.cpf_ow), 0)::numeric AS ytd_ow,
+    COALESCE(SUM(pi.cpf_aw), 0)::numeric AS ytd_aw,
+    COALESCE(SUM(pi.cpf_ow) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', $1::date)), 0)::numeric AS mtd_ow,
+    COALESCE(SUM(pi.cpf_aw) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', $1::date)), 0)::numeric AS mtd_aw,
+    COALESCE(SUM(pi.cpf_ee) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', $1::date)), 0)::numeric AS mtd_cpf_ee,
+    COALESCE(SUM(pi.cpf_ee + pi.cpf_er) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', $1::date)), 0)::numeric AS mtd_cpf_total,
+    COALESCE(SUM(pi.sdl) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', $1::date)), 0)::numeric AS mtd_sdl,
+    COALESCE(SUM(pi.shg) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', $1::date)), 0)::numeric AS mtd_shg,
+    COALESCE(SUM(pi.gross_pay - pi.bonus_pay) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', $1::date)), 0)::numeric AS mtd_raw_ow,
+    COALESCE(SUM(pi.bonus_pay) FILTER (WHERE date_trunc('month', pc.period_end) = date_trunc('month', $1::date)), 0)::numeric AS mtd_raw_aw
+FROM payroll_items pi
+JOIN payroll_runs pr ON pr.id = pi.run_id
+JOIN payroll_cycles pc ON pc.id = pr.cycle_id
+WHERE pi.employee_id = $2
+  AND pc.id <> $3
+  AND pr.status IN ('completed', 'ready_for_approval')
+  AND pc.period_end < $1::date
+  AND date_part('year', pc.period_end) = date_part('year', $1::date)
+`
+
+type GetSGCPFToDateParams struct {
+	PeriodEnd  time.Time `json:"period_end"`
+	EmployeeID int64     `json:"employee_id"`
+	CycleID    int64     `json:"cycle_id"`
+}
+
+type GetSGCPFToDateRow struct {
+	YtdOw       pgtype.Numeric `json:"ytd_ow"`
+	YtdAw       pgtype.Numeric `json:"ytd_aw"`
+	MtdOw       pgtype.Numeric `json:"mtd_ow"`
+	MtdAw       pgtype.Numeric `json:"mtd_aw"`
+	MtdCpfEe    pgtype.Numeric `json:"mtd_cpf_ee"`
+	MtdCpfTotal pgtype.Numeric `json:"mtd_cpf_total"`
+	MtdSdl      pgtype.Numeric `json:"mtd_sdl"`
+	MtdShg      pgtype.Numeric `json:"mtd_shg"`
+	MtdRawOw    pgtype.Numeric `json:"mtd_raw_ow"`
+	MtdRawAw    pgtype.Numeric `json:"mtd_raw_aw"`
+}
+
+// CPF already counted for an employee this calendar year (before this cycle),
+// and within the same month (for runs more often than monthly). Uses the
+// latest run of each other cycle.
+func (q *Queries) GetSGCPFToDate(ctx context.Context, arg GetSGCPFToDateParams) (GetSGCPFToDateRow, error) {
+	row := q.db.QueryRow(ctx, getSGCPFToDate, arg.PeriodEnd, arg.EmployeeID, arg.CycleID)
+	var i GetSGCPFToDateRow
+	err := row.Scan(
+		&i.YtdOw,
+		&i.YtdAw,
+		&i.MtdOw,
+		&i.MtdAw,
+		&i.MtdCpfEe,
+		&i.MtdCpfTotal,
+		&i.MtdSdl,
+		&i.MtdShg,
+		&i.MtdRawOw,
+		&i.MtdRawAw,
 	)
 	return i, err
 }
@@ -1212,7 +1318,7 @@ func (q *Queries) ListPayrollCycles(ctx context.Context, arg ListPayrollCyclesPa
 }
 
 const listPayrollItems = `-- name: ListPayrollItems :many
-SELECT pi.id, pi.run_id, pi.employee_id, pi.basic_pay, pi.gross_pay, pi.taxable_income, pi.total_deductions, pi.net_pay, pi.sss_ee, pi.sss_er, pi.sss_ec, pi.philhealth_ee, pi.philhealth_er, pi.pagibig_ee, pi.pagibig_er, pi.withholding_tax, pi.breakdown, pi.work_days, pi.hours_worked, pi.ot_hours, pi.late_deduction, pi.undertime_deduction, pi.holiday_pay, pi.night_diff, pi.created_at, pi.bonus_pay, pi.federal_tax, pi.social_security_ee, pi.social_security_er, pi.medicare_ee, pi.medicare_er, pi.additional_medicare, pi.state_tax, pi.state_disability, pi.futa, pi.sui, pi.pretax_deductions, e.employee_no, e.first_name, e.last_name
+SELECT pi.id, pi.run_id, pi.employee_id, pi.basic_pay, pi.gross_pay, pi.taxable_income, pi.total_deductions, pi.net_pay, pi.sss_ee, pi.sss_er, pi.sss_ec, pi.philhealth_ee, pi.philhealth_er, pi.pagibig_ee, pi.pagibig_er, pi.withholding_tax, pi.breakdown, pi.work_days, pi.hours_worked, pi.ot_hours, pi.late_deduction, pi.undertime_deduction, pi.holiday_pay, pi.night_diff, pi.created_at, pi.bonus_pay, pi.federal_tax, pi.social_security_ee, pi.social_security_er, pi.medicare_ee, pi.medicare_er, pi.additional_medicare, pi.state_tax, pi.state_disability, pi.futa, pi.sui, pi.pretax_deductions, pi.cpf_ow, pi.cpf_aw, pi.cpf_ee, pi.cpf_er, pi.sdl, pi.shg, e.employee_no, e.first_name, e.last_name
 FROM payroll_items pi
 JOIN employees e ON e.id = pi.employee_id
 WHERE pi.run_id = $1
@@ -1257,6 +1363,12 @@ type ListPayrollItemsRow struct {
 	Futa               pgtype.Numeric  `json:"futa"`
 	Sui                pgtype.Numeric  `json:"sui"`
 	PretaxDeductions   pgtype.Numeric  `json:"pretax_deductions"`
+	CpfOw              pgtype.Numeric  `json:"cpf_ow"`
+	CpfAw              pgtype.Numeric  `json:"cpf_aw"`
+	CpfEe              pgtype.Numeric  `json:"cpf_ee"`
+	CpfEr              pgtype.Numeric  `json:"cpf_er"`
+	Sdl                pgtype.Numeric  `json:"sdl"`
+	Shg                pgtype.Numeric  `json:"shg"`
 	EmployeeNo         string          `json:"employee_no"`
 	FirstName          string          `json:"first_name"`
 	LastName           string          `json:"last_name"`
@@ -1309,6 +1421,12 @@ func (q *Queries) ListPayrollItems(ctx context.Context, runID int64) ([]ListPayr
 			&i.Futa,
 			&i.Sui,
 			&i.PretaxDeductions,
+			&i.CpfOw,
+			&i.CpfAw,
+			&i.CpfEe,
+			&i.CpfEr,
+			&i.Sdl,
+			&i.Shg,
 			&i.EmployeeNo,
 			&i.FirstName,
 			&i.LastName,
@@ -1324,7 +1442,7 @@ func (q *Queries) ListPayrollItems(ctx context.Context, runID int64) ([]ListPayr
 }
 
 const listPayrollItemsWithBank = `-- name: ListPayrollItemsWithBank :many
-SELECT pi.id, pi.run_id, pi.employee_id, pi.basic_pay, pi.gross_pay, pi.taxable_income, pi.total_deductions, pi.net_pay, pi.sss_ee, pi.sss_er, pi.sss_ec, pi.philhealth_ee, pi.philhealth_er, pi.pagibig_ee, pi.pagibig_er, pi.withholding_tax, pi.breakdown, pi.work_days, pi.hours_worked, pi.ot_hours, pi.late_deduction, pi.undertime_deduction, pi.holiday_pay, pi.night_diff, pi.created_at, pi.bonus_pay, pi.federal_tax, pi.social_security_ee, pi.social_security_er, pi.medicare_ee, pi.medicare_er, pi.additional_medicare, pi.state_tax, pi.state_disability, pi.futa, pi.sui, pi.pretax_deductions, e.employee_no, e.first_name, e.last_name,
+SELECT pi.id, pi.run_id, pi.employee_id, pi.basic_pay, pi.gross_pay, pi.taxable_income, pi.total_deductions, pi.net_pay, pi.sss_ee, pi.sss_er, pi.sss_ec, pi.philhealth_ee, pi.philhealth_er, pi.pagibig_ee, pi.pagibig_er, pi.withholding_tax, pi.breakdown, pi.work_days, pi.hours_worked, pi.ot_hours, pi.late_deduction, pi.undertime_deduction, pi.holiday_pay, pi.night_diff, pi.created_at, pi.bonus_pay, pi.federal_tax, pi.social_security_ee, pi.social_security_er, pi.medicare_ee, pi.medicare_er, pi.additional_medicare, pi.state_tax, pi.state_disability, pi.futa, pi.sui, pi.pretax_deductions, pi.cpf_ow, pi.cpf_aw, pi.cpf_ee, pi.cpf_er, pi.sdl, pi.shg, e.employee_no, e.first_name, e.last_name,
        ep.bank_name, ep.bank_account_no, ep.bank_account_name
 FROM payroll_items pi
 JOIN employees e ON e.id = pi.employee_id
@@ -1371,6 +1489,12 @@ type ListPayrollItemsWithBankRow struct {
 	Futa               pgtype.Numeric  `json:"futa"`
 	Sui                pgtype.Numeric  `json:"sui"`
 	PretaxDeductions   pgtype.Numeric  `json:"pretax_deductions"`
+	CpfOw              pgtype.Numeric  `json:"cpf_ow"`
+	CpfAw              pgtype.Numeric  `json:"cpf_aw"`
+	CpfEe              pgtype.Numeric  `json:"cpf_ee"`
+	CpfEr              pgtype.Numeric  `json:"cpf_er"`
+	Sdl                pgtype.Numeric  `json:"sdl"`
+	Shg                pgtype.Numeric  `json:"shg"`
 	EmployeeNo         string          `json:"employee_no"`
 	FirstName          string          `json:"first_name"`
 	LastName           string          `json:"last_name"`
@@ -1426,6 +1550,12 @@ func (q *Queries) ListPayrollItemsWithBank(ctx context.Context, runID int64) ([]
 			&i.Futa,
 			&i.Sui,
 			&i.PretaxDeductions,
+			&i.CpfOw,
+			&i.CpfAw,
+			&i.CpfEe,
+			&i.CpfEr,
+			&i.Sdl,
+			&i.Shg,
 			&i.EmployeeNo,
 			&i.FirstName,
 			&i.LastName,

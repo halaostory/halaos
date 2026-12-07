@@ -116,3 +116,21 @@ WHERE NOT EXISTS (
     WHERE t.company_id = $1 AND t.filing_type = ft.filing_type AND t.period_year = $2
       AND t.period_month IS NOT DISTINCT FROM ft.period_month AND t.period_quarter IS NULL
 );
+
+-- name: GenerateSGFilings :exec
+-- Singapore calendar: CPF by the 14th of the following month; IR8A for the
+-- year by 1 March of the next year. Idempotent like GenerateAnnualFilings.
+INSERT INTO tax_filings (company_id, filing_type, period_type, period_year, period_month, due_date, status)
+SELECT $1, ft.filing_type, ft.period_type, $2, ft.period_month, ft.due_date, 'pending'
+FROM (
+    SELECT 'cpf' AS filing_type, 'monthly' AS period_type, m.n AS period_month,
+           (make_date($2::int, m.n, 1) + INTERVAL '1 month' + INTERVAL '13 days')::date AS due_date
+    FROM generate_series(1, 12) AS m(n)
+    UNION ALL
+    SELECT 'iras_ir8a', 'annual', NULL, make_date($2::int + 1, 3, 1)
+) ft
+WHERE NOT EXISTS (
+    SELECT 1 FROM tax_filings t
+    WHERE t.company_id = $1 AND t.filing_type = ft.filing_type AND t.period_year = $2
+      AND t.period_month IS NOT DISTINCT FROM ft.period_month AND t.period_quarter IS NULL
+);

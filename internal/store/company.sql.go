@@ -10,7 +10,7 @@ import (
 )
 
 const createCompany = `-- name: CreateCompany :one
-INSERT INTO companies (name) VALUES ($1) RETURNING id, name, legal_name, tin, bir_rdo, address, city, province, zip_code, country, timezone, currency, pay_frequency, status, logo_url, created_at, updated_at, geofence_enabled, sss_er_no, philhealth_er_no, pagibig_er_no, bank_name, bank_branch, bank_account_no, bank_account_name, contact_person, contact_email, contact_phone
+INSERT INTO companies (name) VALUES ($1) RETURNING id, name, legal_name, tin, bir_rdo, address, city, province, zip_code, country, timezone, currency, pay_frequency, status, logo_url, created_at, updated_at, geofence_enabled, sss_er_no, philhealth_er_no, pagibig_er_no, bank_name, bank_branch, bank_account_no, bank_account_name, contact_person, contact_email, contact_phone, uen, cpf_csn
 `
 
 func (q *Queries) CreateCompany(ctx context.Context, name string) (Company, error) {
@@ -45,13 +45,15 @@ func (q *Queries) CreateCompany(ctx context.Context, name string) (Company, erro
 		&i.ContactPerson,
 		&i.ContactEmail,
 		&i.ContactPhone,
+		&i.Uen,
+		&i.CpfCsn,
 	)
 	return i, err
 }
 
 const createCompanyWithCountry = `-- name: CreateCompanyWithCountry :one
 INSERT INTO companies (name, country, currency, timezone, pay_frequency)
-VALUES ($1, $2, $3, $4, $5) RETURNING id, name, legal_name, tin, bir_rdo, address, city, province, zip_code, country, timezone, currency, pay_frequency, status, logo_url, created_at, updated_at, geofence_enabled, sss_er_no, philhealth_er_no, pagibig_er_no, bank_name, bank_branch, bank_account_no, bank_account_name, contact_person, contact_email, contact_phone
+VALUES ($1, $2, $3, $4, $5) RETURNING id, name, legal_name, tin, bir_rdo, address, city, province, zip_code, country, timezone, currency, pay_frequency, status, logo_url, created_at, updated_at, geofence_enabled, sss_er_no, philhealth_er_no, pagibig_er_no, bank_name, bank_branch, bank_account_no, bank_account_name, contact_person, contact_email, contact_phone, uen, cpf_csn
 `
 
 type CreateCompanyWithCountryParams struct {
@@ -100,6 +102,8 @@ func (q *Queries) CreateCompanyWithCountry(ctx context.Context, arg CreateCompan
 		&i.ContactPerson,
 		&i.ContactEmail,
 		&i.ContactPhone,
+		&i.Uen,
+		&i.CpfCsn,
 	)
 	return i, err
 }
@@ -203,7 +207,7 @@ func (q *Queries) CreatePosition(ctx context.Context, arg CreatePositionParams) 
 }
 
 const getCompanyByID = `-- name: GetCompanyByID :one
-SELECT id, name, legal_name, tin, bir_rdo, address, city, province, zip_code, country, timezone, currency, pay_frequency, status, logo_url, created_at, updated_at, geofence_enabled, sss_er_no, philhealth_er_no, pagibig_er_no, bank_name, bank_branch, bank_account_no, bank_account_name, contact_person, contact_email, contact_phone FROM companies WHERE id = $1
+SELECT id, name, legal_name, tin, bir_rdo, address, city, province, zip_code, country, timezone, currency, pay_frequency, status, logo_url, created_at, updated_at, geofence_enabled, sss_er_no, philhealth_er_no, pagibig_er_no, bank_name, bank_branch, bank_account_no, bank_account_name, contact_person, contact_email, contact_phone, uen, cpf_csn FROM companies WHERE id = $1
 `
 
 func (q *Queries) GetCompanyByID(ctx context.Context, id int64) (Company, error) {
@@ -238,6 +242,8 @@ func (q *Queries) GetCompanyByID(ctx context.Context, id int64) (Company, error)
 		&i.ContactPerson,
 		&i.ContactEmail,
 		&i.ContactPhone,
+		&i.Uen,
+		&i.CpfCsn,
 	)
 	return i, err
 }
@@ -347,7 +353,7 @@ func (q *Queries) GetPositionByTitle(ctx context.Context, arg GetPositionByTitle
 }
 
 const listAllCompanies = `-- name: ListAllCompanies :many
-SELECT id, name, legal_name, tin, bir_rdo, address, city, province, zip_code, country, timezone, currency, pay_frequency, status, logo_url, created_at, updated_at, geofence_enabled, sss_er_no, philhealth_er_no, pagibig_er_no, bank_name, bank_branch, bank_account_no, bank_account_name, contact_person, contact_email, contact_phone FROM companies ORDER BY id
+SELECT id, name, legal_name, tin, bir_rdo, address, city, province, zip_code, country, timezone, currency, pay_frequency, status, logo_url, created_at, updated_at, geofence_enabled, sss_er_no, philhealth_er_no, pagibig_er_no, bank_name, bank_branch, bank_account_no, bank_account_name, contact_person, contact_email, contact_phone, uen, cpf_csn FROM companies ORDER BY id
 `
 
 func (q *Queries) ListAllCompanies(ctx context.Context) ([]Company, error) {
@@ -388,6 +394,8 @@ func (q *Queries) ListAllCompanies(ctx context.Context) ([]Company, error) {
 			&i.ContactPerson,
 			&i.ContactEmail,
 			&i.ContactPhone,
+			&i.Uen,
+			&i.CpfCsn,
 		); err != nil {
 			return nil, err
 		}
@@ -521,9 +529,11 @@ UPDATE companies SET
     contact_person = COALESCE($20, contact_person),
     contact_email = COALESCE($21, contact_email),
     contact_phone = COALESCE($22, contact_phone),
+    uen = COALESCE($23, uen),
+    cpf_csn = COALESCE($24, cpf_csn),
     updated_at = NOW()
 WHERE id = $1
-RETURNING id, name, legal_name, tin, bir_rdo, address, city, province, zip_code, country, timezone, currency, pay_frequency, status, logo_url, created_at, updated_at, geofence_enabled, sss_er_no, philhealth_er_no, pagibig_er_no, bank_name, bank_branch, bank_account_no, bank_account_name, contact_person, contact_email, contact_phone
+RETURNING id, name, legal_name, tin, bir_rdo, address, city, province, zip_code, country, timezone, currency, pay_frequency, status, logo_url, created_at, updated_at, geofence_enabled, sss_er_no, philhealth_er_no, pagibig_er_no, bank_name, bank_branch, bank_account_no, bank_account_name, contact_person, contact_email, contact_phone, uen, cpf_csn
 `
 
 type UpdateCompanyParams struct {
@@ -549,6 +559,8 @@ type UpdateCompanyParams struct {
 	ContactPerson   *string `json:"contact_person"`
 	ContactEmail    *string `json:"contact_email"`
 	ContactPhone    *string `json:"contact_phone"`
+	Uen             *string `json:"uen"`
+	CpfCsn          *string `json:"cpf_csn"`
 }
 
 func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) (Company, error) {
@@ -575,6 +587,8 @@ func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) (C
 		arg.ContactPerson,
 		arg.ContactEmail,
 		arg.ContactPhone,
+		arg.Uen,
+		arg.CpfCsn,
 	)
 	var i Company
 	err := row.Scan(
@@ -606,6 +620,8 @@ func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) (C
 		&i.ContactPerson,
 		&i.ContactEmail,
 		&i.ContactPhone,
+		&i.Uen,
+		&i.CpfCsn,
 	)
 	return i, err
 }

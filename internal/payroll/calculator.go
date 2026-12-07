@@ -75,6 +75,9 @@ type EmployeePayData struct {
 	EPFER float64
 	ETFER float64
 
+	// Singapore: CPF (subject wages and shares), SDL, self-help group
+	CPFOW, CPFAW, CPFEE, CPFER, SDL, SHG float64
+
 	// Government contributions — United States
 	FederalTax           float64
 	SocialSecurityEE     float64
@@ -292,6 +295,10 @@ func (calc *Calculator) RunPayroll(ctx context.Context, runID int64, companyID i
 			pd.Breakdown["etf_er"] = pd.ETFER
 			pd.Breakdown["apit"] = pd.WithholdingTax
 
+		case "SGP":
+			calc.computePaySG(&pd, workingDaysInPeriod, periodFraction(scope.Frequency))
+			calc.computeContributionsSG(ctx, &pd, emp, companyID, run.CycleID, periodEnd, bonusMap[emp.ID])
+
 		case "USA":
 			state := ""
 			filingStatus := "single"
@@ -457,6 +464,12 @@ func (calc *Calculator) RunPayroll(ctx context.Context, runID int64, companyID i
 			Futa:               numericFromFloat(pd.FUTA),
 			Sui:                numericFromFloat(pd.SUI),
 			PretaxDeductions:   numericFromFloat(pd.PreTaxDeductions),
+			CpfOw:              numericFromFloat(pd.CPFOW),
+			CpfAw:              numericFromFloat(pd.CPFAW),
+			CpfEe:              numericFromFloat(pd.CPFEE),
+			CpfEr:              numericFromFloat(pd.CPFER),
+			Sdl:                numericFromFloat(pd.SDL),
+			Shg:                numericFromFloat(pd.SHG),
 		})
 		if err != nil {
 			calc.logger.Error("failed to create payroll item", "employee_id", emp.ID, "error", err)

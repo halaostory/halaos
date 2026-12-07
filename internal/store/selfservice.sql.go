@@ -140,7 +140,7 @@ func (q *Queries) GetMyCompensation(ctx context.Context, arg GetMyCompensationPa
 }
 
 const getMyLatestPayslip = `-- name: GetMyLatestPayslip :one
-SELECT pi.id, pi.run_id, pi.employee_id, pi.basic_pay, pi.gross_pay, pi.taxable_income, pi.total_deductions, pi.net_pay, pi.sss_ee, pi.sss_er, pi.sss_ec, pi.philhealth_ee, pi.philhealth_er, pi.pagibig_ee, pi.pagibig_er, pi.withholding_tax, pi.breakdown, pi.work_days, pi.hours_worked, pi.ot_hours, pi.late_deduction, pi.undertime_deduction, pi.holiday_pay, pi.night_diff, pi.created_at, pi.bonus_pay, pi.federal_tax, pi.social_security_ee, pi.social_security_er, pi.medicare_ee, pi.medicare_er, pi.additional_medicare, pi.state_tax, pi.state_disability, pi.futa, pi.sui, pi.pretax_deductions, pc.name as cycle_name, pc.period_start, pc.period_end
+SELECT pi.id, pi.run_id, pi.employee_id, pi.basic_pay, pi.gross_pay, pi.taxable_income, pi.total_deductions, pi.net_pay, pi.sss_ee, pi.sss_er, pi.sss_ec, pi.philhealth_ee, pi.philhealth_er, pi.pagibig_ee, pi.pagibig_er, pi.withholding_tax, pi.breakdown, pi.work_days, pi.hours_worked, pi.ot_hours, pi.late_deduction, pi.undertime_deduction, pi.holiday_pay, pi.night_diff, pi.created_at, pi.bonus_pay, pi.federal_tax, pi.social_security_ee, pi.social_security_er, pi.medicare_ee, pi.medicare_er, pi.additional_medicare, pi.state_tax, pi.state_disability, pi.futa, pi.sui, pi.pretax_deductions, pi.cpf_ow, pi.cpf_aw, pi.cpf_ee, pi.cpf_er, pi.sdl, pi.shg, pc.name as cycle_name, pc.period_start, pc.period_end
 FROM payroll_items pi
 JOIN payroll_runs pr ON pr.id = pi.run_id
 JOIN payroll_cycles pc ON pc.id = pr.cycle_id
@@ -194,6 +194,12 @@ type GetMyLatestPayslipRow struct {
 	Futa               pgtype.Numeric  `json:"futa"`
 	Sui                pgtype.Numeric  `json:"sui"`
 	PretaxDeductions   pgtype.Numeric  `json:"pretax_deductions"`
+	CpfOw              pgtype.Numeric  `json:"cpf_ow"`
+	CpfAw              pgtype.Numeric  `json:"cpf_aw"`
+	CpfEe              pgtype.Numeric  `json:"cpf_ee"`
+	CpfEr              pgtype.Numeric  `json:"cpf_er"`
+	Sdl                pgtype.Numeric  `json:"sdl"`
+	Shg                pgtype.Numeric  `json:"shg"`
 	CycleName          string          `json:"cycle_name"`
 	PeriodStart        time.Time       `json:"period_start"`
 	PeriodEnd          time.Time       `json:"period_end"`
@@ -240,6 +246,12 @@ func (q *Queries) GetMyLatestPayslip(ctx context.Context, arg GetMyLatestPayslip
 		&i.Futa,
 		&i.Sui,
 		&i.PretaxDeductions,
+		&i.CpfOw,
+		&i.CpfAw,
+		&i.CpfEe,
+		&i.CpfEr,
+		&i.Sdl,
+		&i.Shg,
 		&i.CycleName,
 		&i.PeriodStart,
 		&i.PeriodEnd,

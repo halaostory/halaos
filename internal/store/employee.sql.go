@@ -535,7 +535,7 @@ func (q *Queries) GetEmployeeForCOE(ctx context.Context, arg GetEmployeeForCOEPa
 }
 
 const getEmployeeProfile = `-- name: GetEmployeeProfile :one
-SELECT ep.employee_id, ep.address_line1, ep.address_line2, ep.city, ep.province, ep.zip_code, ep.emergency_name, ep.emergency_phone, ep.emergency_relation, ep.bank_name, ep.bank_account_no, ep.bank_account_name, ep.tin, ep.sss_no, ep.philhealth_no, ep.pagibig_no, ep.blood_type, ep.religion, ep.updated_at, ep.ssn_encrypted, ep.state_of_residence, ep.w4_filing_status, ep.w4_additional_withholding, ep.w4_multiple_jobs, ep.w4_dependents_credit, ep.w4_other_income, ep.w4_deductions, ep.state_allowances FROM employee_profiles ep
+SELECT ep.employee_id, ep.address_line1, ep.address_line2, ep.city, ep.province, ep.zip_code, ep.emergency_name, ep.emergency_phone, ep.emergency_relation, ep.bank_name, ep.bank_account_no, ep.bank_account_name, ep.tin, ep.sss_no, ep.philhealth_no, ep.pagibig_no, ep.blood_type, ep.religion, ep.updated_at, ep.ssn_encrypted, ep.state_of_residence, ep.w4_filing_status, ep.w4_additional_withholding, ep.w4_multiple_jobs, ep.w4_dependents_credit, ep.w4_other_income, ep.w4_deductions, ep.state_allowances, ep.nric_fin, ep.sg_residency, ep.sg_pr_since, ep.sg_shg FROM employee_profiles ep
 JOIN employees e ON e.id = ep.employee_id
 WHERE ep.employee_id = $1 AND e.company_id = $2
 `
@@ -577,6 +577,10 @@ func (q *Queries) GetEmployeeProfile(ctx context.Context, arg GetEmployeeProfile
 		&i.W4OtherIncome,
 		&i.W4Deductions,
 		&i.StateAllowances,
+		&i.NricFin,
+		&i.SgResidency,
+		&i.SgPrSince,
+		&i.SgShg,
 	)
 	return i, err
 }
@@ -1279,6 +1283,34 @@ func (q *Queries) UpdateEmployee(ctx context.Context, arg UpdateEmployeeParams) 
 	return i, err
 }
 
+const updateEmployeeSGProfile = `-- name: UpdateEmployeeSGProfile :exec
+INSERT INTO employee_profiles (employee_id, nric_fin, sg_residency, sg_pr_since, sg_shg)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (employee_id) DO UPDATE SET
+    nric_fin = EXCLUDED.nric_fin, sg_residency = EXCLUDED.sg_residency,
+    sg_pr_since = EXCLUDED.sg_pr_since, sg_shg = EXCLUDED.sg_shg, updated_at = NOW()
+`
+
+type UpdateEmployeeSGProfileParams struct {
+	EmployeeID  int64       `json:"employee_id"`
+	NricFin     *string     `json:"nric_fin"`
+	SgResidency *string     `json:"sg_residency"`
+	SgPrSince   pgtype.Date `json:"sg_pr_since"`
+	SgShg       *string     `json:"sg_shg"`
+}
+
+// Singapore fields; the profile row is created if missing.
+func (q *Queries) UpdateEmployeeSGProfile(ctx context.Context, arg UpdateEmployeeSGProfileParams) error {
+	_, err := q.db.Exec(ctx, updateEmployeeSGProfile,
+		arg.EmployeeID,
+		arg.NricFin,
+		arg.SgResidency,
+		arg.SgPrSince,
+		arg.SgShg,
+	)
+	return err
+}
+
 const upsertEmployeeProfile = `-- name: UpsertEmployeeProfile :one
 INSERT INTO employee_profiles (
     employee_id, address_line1, address_line2, city, province, zip_code,
@@ -1303,7 +1335,7 @@ ON CONFLICT (employee_id) DO UPDATE SET
     philhealth_no = EXCLUDED.philhealth_no,
     pagibig_no = EXCLUDED.pagibig_no,
     updated_at = NOW()
-RETURNING employee_id, address_line1, address_line2, city, province, zip_code, emergency_name, emergency_phone, emergency_relation, bank_name, bank_account_no, bank_account_name, tin, sss_no, philhealth_no, pagibig_no, blood_type, religion, updated_at, ssn_encrypted, state_of_residence, w4_filing_status, w4_additional_withholding, w4_multiple_jobs, w4_dependents_credit, w4_other_income, w4_deductions, state_allowances
+RETURNING employee_id, address_line1, address_line2, city, province, zip_code, emergency_name, emergency_phone, emergency_relation, bank_name, bank_account_no, bank_account_name, tin, sss_no, philhealth_no, pagibig_no, blood_type, religion, updated_at, ssn_encrypted, state_of_residence, w4_filing_status, w4_additional_withholding, w4_multiple_jobs, w4_dependents_credit, w4_other_income, w4_deductions, state_allowances, nric_fin, sg_residency, sg_pr_since, sg_shg
 `
 
 type UpsertEmployeeProfileParams struct {
@@ -1374,6 +1406,10 @@ func (q *Queries) UpsertEmployeeProfile(ctx context.Context, arg UpsertEmployeeP
 		&i.W4OtherIncome,
 		&i.W4Deductions,
 		&i.StateAllowances,
+		&i.NricFin,
+		&i.SgResidency,
+		&i.SgPrSince,
+		&i.SgShg,
 	)
 	return i, err
 }

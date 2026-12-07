@@ -108,6 +108,10 @@ func (s *Service) Autopilot(ctx context.Context) AutopilotResult {
 			}
 			res.NewHireForms += s.prepareNewHireRegistrations(ctx, &res, c.ID)
 			res.Prepared += s.prepareExpandedWithholding(ctx, &res, c.ID)
+		case "SGP":
+			if err := s.q.GenerateSGFilings(ctx, store.GenerateSGFilingsParams{CompanyID: c.ID, PeriodYear: year}); err != nil {
+				s.logger.Warn("govfiling autopilot: SG calendar", "company_id", c.ID, "error", err)
+			}
 		case "USA":
 			states, err := s.q.ListUnregisteredWorkStates(ctx, c.ID)
 			if err != nil {
